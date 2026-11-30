@@ -34,6 +34,9 @@ public:
 	void LookAtRotation(FRotator& NewRotation);
 	virtual bool CanFollowCursor() const;
 
+	// Управляется ли персонаж локальным игроком (не AI).
+	bool IsControlledByLocalPlayer() const;
+
 	void Sprint(bool bIsSprint);
 	void MovementStateCrouch(bool bIsCrounch);
 

@@ -76,6 +76,14 @@ bool AFR_CharacterBase::CanFollowCursor() const
 	return GetVelocity().Size2D() <= CursorFollowSpeedThreshold;
 }
 
+bool AFR_CharacterBase::IsControlledByLocalPlayer() const
+{
+	// IsLocallyControlled() в standalone возвращает true даже для AIController,
+	// поэтому дополнительно требуем именно PlayerController.
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	return PC && IsLocallyControlled();
+}
+
 void AFR_CharacterBase::Sprint(bool bIsSprint)
 {
 	EFR_MovementState NewState = bIsSprint ? EFR_MovementState::Sprinting : EFR_MovementState::Walking;

@@ -19,13 +19,11 @@ void UFR_VisionComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// Восприятие строго клиентское: считаем только для своего персонажа.
-	if (APawn* OwnerPawn = Cast<APawn>(GetOwner()))
+	// Восприятие для отображения — только у живого локального игрока.
+	AFR_CharacterBase* OwnerCharacter = Cast<AFR_CharacterBase>(GetOwner());
+	if (OwnerCharacter && OwnerCharacter->IsControlledByLocalPlayer())
 	{
-		if (OwnerPawn->IsLocallyControlled())
-		{
-			GetWorld()->GetTimerManager().SetTimer(PerceptionTimer, this, &UFR_VisionComponent::UpdatePerceivedActors, PerceptionUpdateInterval, true);
-		}
+		GetWorld()->GetTimerManager().SetTimer(PerceptionTimer, this, &UFR_VisionComponent::UpdatePerceivedActors, PerceptionUpdateInterval, true);
 	}
 }
 
@@ -49,6 +47,9 @@ void UFR_VisionComponent::UpdatePerceivedActors()
 	{
 		AFR_CharacterBase* Target = *It;
 		if (!Target || Target == OwnerCharacter) continue;
+
+		// Локальный игрок всегда видит собственного персонажа.
+		if (Target->IsControlledByLocalPlayer()) continue;
 
 		// Спрятавшиеся не трогаем: их мешом управляет логика укрытий.
 		if (!Target->IsPerceivableByOthers()) continue;
