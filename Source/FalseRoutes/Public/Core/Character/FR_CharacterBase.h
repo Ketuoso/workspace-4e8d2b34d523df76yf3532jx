@@ -31,6 +31,8 @@ public:
 
 	void Move(float InX, float InY);
 	void LookAtRotation(FRotator& NewRotation);
+	virtual bool CanFollowCursor() const;
+
 	void Sprint(bool bIsSprint);
 	void MovementStateCrouch(bool bIsCrounch);
 
@@ -66,6 +68,16 @@ private:
 	FVector2D WorldToFOGPixel(FVector WorldLocation);
 	void RefreshFOG();
 	void SnapOriginToTexelGrid();
+
+	void UpdateIdleCursorRotation(float DeltaTime);
+
+	UPROPERTY(EditDefaultsOnly, Category = "FR_Rotation") float CursorFollowSpeedThreshold = 25.f;
+	UPROPERTY(EditDefaultsOnly, Category = "FR_Rotation") float IdleCursorGraceDuration = 0.3f;
+	UPROPERTY(EditDefaultsOnly, Category = "FR_Rotation") float IdleTurnSpeedDegPerSec = 540.f;
+
+	float TargetCursorYaw = 0.f;
+	float IdleCursorGraceTimer = 0.f;
+	bool bHasCursorYawTarget = false;
 
 	UPROPERTY(EditAnywhere, Category = "FR_Movement") EFR_MovementState CurrentMovementState = EFR_MovementState::Walking;
 	UPROPERTY(EditAnywhere, Category = "FR_Movement") float WalkSpeed = 200.f;

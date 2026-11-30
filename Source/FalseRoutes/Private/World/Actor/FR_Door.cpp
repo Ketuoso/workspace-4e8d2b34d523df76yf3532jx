@@ -18,7 +18,6 @@ AFR_Door::AFR_Door()
 	ObjectiveSource =CreateDefaultSubobject<UFR_ObjectiveSourceComponent>(TEXT("ObjectiveSource"));
 
 	Wall = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Wall"));
-	Doorway = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Doorway"));
 	Door = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Door"));
 	BlockFOG = CreateDefaultSubobject<UBoxComponent>(TEXT("BlockFOG"));
 

@@ -62,6 +62,7 @@ private:
 
 	void LookAtRotation();
 
+	UPROPERTY(EditAnywhere, Category = "Input") float MinCursorDistance = 50.f;
 
 	AFR_CharacterBase* OwnerCharacter = nullptr;
 	FTimerHandle TimerLookAtRotation;

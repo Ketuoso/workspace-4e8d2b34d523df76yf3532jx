@@ -43,6 +43,7 @@ AFR_CharacterBase::AFR_CharacterBase()
 
 	// Движение не должно перезаписывать поворот к курсору.
 	GetCharacterMovement()->bOrientRotationToMovement = true;
+	GetCharacterMovement()->RotationRate = FRotator(0.f, 600.f, 0.f);
 
 	// CameraBoom не должен поворачиваться вместе с персонажем.
 	CameraBoom->SetUsingAbsoluteRotation(true);
@@ -63,7 +64,13 @@ void AFR_CharacterBase::Move(float InX, float InY)
 
 void AFR_CharacterBase::LookAtRotation(FRotator& NewRotation)
 {
-	SetActorRotation(FRotator(0.f,NewRotation.Yaw,0.f));
+	TargetCursorYaw = NewRotation.Yaw;
+	bHasCursorYawTarget = true;
+}
+
+bool AFR_CharacterBase::CanFollowCursor() const
+{
+	return GetVelocity().Size2D() <= CursorFollowSpeedThreshold;
 }
 
 void AFR_CharacterBase::Sprint(bool bIsSprint)
@@ -124,6 +131,11 @@ void AFR_CharacterBase::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	
 	RefreshFOG();
+
+	if (IsLocallyControlled())
+	{
+		UpdateIdleCursorRotation(DeltaTime);
+	}
 }
 
 void AFR_CharacterBase::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -284,6 +296,30 @@ void AFR_CharacterBase::SnapOriginToTexelGrid()
 	const float TexelWorldSize = FOG_WorldSpan / static_cast<float>(FOG_RTResolution);
 	FOG_OriginXY.X = FMath::GridSnap(FOG_OriginXY.X, TexelWorldSize);
 	FOG_OriginXY.Y = FMath::GridSnap(FOG_OriginXY.Y, TexelWorldSize);
+}
+
+void AFR_CharacterBase::UpdateIdleCursorRotation(float DeltaTime)
+{
+	// В движении телом управляет orient-to-movement — курсор ждёт.
+	if (GetVelocity().Size2D() > CursorFollowSpeedThreshold)
+	{
+		IdleCursorGraceTimer = IdleCursorGraceDuration;
+		return;
+	}
+
+	// Грейс после остановки: убирает «хлыст» на 180° к курсору.
+	if (IdleCursorGraceTimer > 0.f)
+	{
+		IdleCursorGraceTimer -= DeltaTime;
+		return;
+	}
+
+	if (!bHasCursorYawTarget) return;
+
+	const FRotator CurrentRotation = GetActorRotation();
+	const FRotator TargetRotation(0.f, TargetCursorYaw, 0.f);
+	const FRotator SmoothedRotation = FMath::RInterpTo(CurrentRotation, TargetRotation, DeltaTime, IdleTurnSpeedDegPerSec);
+	SetActorRotation(SmoothedRotation);
 }
 
 

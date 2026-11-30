@@ -9,6 +9,11 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Core/Character/FR_CharacterHunter.h"
 
+bool AFR_CharacterRunner::CanFollowCursor() const
+{
+	return Super::CanFollowCursor() && !bHidden;
+}
+
 void AFR_CharacterRunner::EnterHiding(AFR_HiddenActor* HiddenSpot, FVector HidePointLocation)
 {
 	UWorld* World =GetWorld();

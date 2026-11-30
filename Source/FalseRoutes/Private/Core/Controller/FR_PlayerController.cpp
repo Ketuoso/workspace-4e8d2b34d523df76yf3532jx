@@ -200,7 +200,7 @@ void AFR_PlayerController::LookAtRotation()
 {
 	if (!IsGameplayInputAllowed()) return;
 	if (!OwnerCharacter) return;
-
+	if (!OwnerCharacter->CanFollowCursor()) return;
 	if (OwnerCharacter->GetVelocity().Size2D() > 5.f) return;
 
 
@@ -217,6 +217,8 @@ void AFR_PlayerController::LookAtRotation()
 	if (DistanceToPlane <= -0.f) return;
 
 	const FVector CursorWorldLocation = RayOrigin + RayDirection * DistanceToPlane;
+
+	if (FVector::Dist2D(CursorWorldLocation, OwnerLocation) < MinCursorDistance) return;
 
 	FRotator NewRotation = UKismetMathLibrary::FindLookAtRotation(OwnerLocation, CursorWorldLocation);
 	OwnerCharacter->LookAtRotation(NewRotation);

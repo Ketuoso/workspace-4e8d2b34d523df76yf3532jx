@@ -19,6 +19,8 @@ class FALSEROUTES_API AFR_CharacterRunner : public AFR_CharacterBase
 
 public:
 
+	virtual bool CanFollowCursor() const override;
+
 	bool IsRunnerHidden() const { return bHidden; }
 	AActor* GetHiddenActor() { return CurrentHiddenSpot; }
 
