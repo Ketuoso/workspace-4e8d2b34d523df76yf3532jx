@@ -18,6 +18,7 @@ class USpringArmComponent;
 class UCameraComponent;
 class USphereComponent;
 class UFR_InteractionComponent;
+class UFR_VisionComponent;
 class UMaterialInterface;
 
 UCLASS()
@@ -41,6 +42,17 @@ public:
 	UFR_InteractionComponent* GetInteractionComponent() { return FR_InteractionComponent; }
 	USphereComponent* GetInteractionSphere() { return InteractionSphere; }
 
+	// Восприятие этого персонажа другими (UFR_VisionComponent).
+	virtual bool IsPerceivableByOthers() const;
+	void SetPerceivedVisible(bool bNewVisible);
+	TArray<FVector> GetVisionAnchorPoints() const;
+
+	// Параметры зрения для UFR_VisionComponent.
+	float GetViewingAngle() const { return ViewingAngle; }
+	float GetForwardVisionDistance() const { return ForwardVisiondDistance; }
+	float GetNearVisionRadius() const { return NearVisionRadius; }
+	float GetVisionEyeOffsetZ() const { return OffsetLocationToZ; }
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -54,6 +66,7 @@ protected:
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Interaction") TObjectPtr<USphereComponent> InteractionSphere;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Interaction") TObjectPtr<UFR_InteractionComponent> FR_InteractionComponent;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Vision") TObjectPtr<UFR_VisionComponent> VisionComponent;
 
 
 
@@ -92,6 +105,7 @@ private:
 	TArray<FCanvasUVTri> NearFOGTriangles;
 	TArray<FCanvasUVTri> FrontFOGTriangles;
 
+	bool bIsPerceivedVisible = true;
 
 	UPROPERTY(EditDefaultsOnly, Category = "FOG") TObjectPtr<UMaterialInterface> FOG_Material;
 	UPROPERTY(EditDefaultsOnly, Category = "FOG") float FOG_WorldSpan = 2800.f;

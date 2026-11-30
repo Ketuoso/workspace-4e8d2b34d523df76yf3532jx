@@ -14,6 +14,11 @@ bool AFR_CharacterRunner::CanFollowCursor() const
 	return Super::CanFollowCursor() && !bHidden;
 }
 
+bool AFR_CharacterRunner::IsPerceivableByOthers() const
+{
+	return !bHidden;
+}
+
 void AFR_CharacterRunner::EnterHiding(AFR_HiddenActor* HiddenSpot, FVector HidePointLocation)
 {
 	UWorld* World =GetWorld();

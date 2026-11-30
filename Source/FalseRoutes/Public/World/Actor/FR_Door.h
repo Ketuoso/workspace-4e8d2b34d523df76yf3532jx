@@ -42,7 +42,7 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Door") TObjectPtr<UStaticMeshComponent> Wall;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Door") TObjectPtr<UStaticMeshComponent> Door;
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Door") TObjectPtr<UBoxComponent> BlockFOG;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Door") TObjectPtr<UBoxComponent> BlockFOGDoor;
 private:
 
 	bool ResolveObjectiveId(FName SourceNodeId, FName& OutObjectiveId) const;

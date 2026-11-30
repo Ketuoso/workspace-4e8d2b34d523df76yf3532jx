@@ -19,11 +19,11 @@ AFR_Door::AFR_Door()
 
 	Wall = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Wall"));
 	Door = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Door"));
-	BlockFOG = CreateDefaultSubobject<UBoxComponent>(TEXT("BlockFOG"));
+	BlockFOGDoor = CreateDefaultSubobject<UBoxComponent>(TEXT("BlockFOG"));
 
 	Wall->SetupAttachment(RootComponent);
 	Door->SetupAttachment(Wall);
-	BlockFOG->SetupAttachment(Wall);
+	BlockFOGDoor->SetupAttachment(Door);
 
 }
 

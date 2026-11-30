@@ -15,6 +15,8 @@
 #include "Kismet/KismetMathLibrary.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/Canvas.h"
+#include "FalseRoutes/FalseRoutes.h"
+#include "Core/Components/FR_VisionComponent.h"
 
 
 
@@ -34,6 +36,7 @@ AFR_CharacterBase::AFR_CharacterBase()
 	InteractionSphere->SetupAttachment(GetArrowComponent());
 
 	FR_InteractionComponent = CreateDefaultSubobject<UFR_InteractionComponent>(TEXT("InteractionComponent"));
+	VisionComponent = CreateDefaultSubobject<UFR_VisionComponent>(TEXT("VisionComponent"));
 
 
 	// Персонаж не должен автоматически копировать поворот контроллера.
@@ -117,6 +120,33 @@ void AFR_CharacterBase::SetMovementState(EFR_MovementState NewState)
 	}
 }
 
+bool AFR_CharacterBase::IsPerceivableByOthers() const
+{
+	return true;
+}
+
+void AFR_CharacterBase::SetPerceivedVisible(bool bNewVisible)
+{
+	if (bIsPerceivedVisible == bNewVisible) return;
+	bIsPerceivedVisible = bNewVisible;
+	GetMesh()->SetVisibility(bNewVisible, true);
+}
+
+TArray<FVector> AFR_CharacterBase::GetVisionAnchorPoints() const
+{
+	// Точки привязаны к капсуле: в присядке капсула ниже —
+	// укрытие за низким ящиком работает само.
+
+	const UCapsuleComponent* Capsule = GetCapsuleComponent();
+	const float HalfHeight = Capsule ? Capsule->GetScaledCapsuleHalfHeight() : 90.f;
+	const FVector Base = GetActorLocation();
+
+	TArray<FVector> Points;
+	Points.Add(Base + FVector(0.f, 0.f, HalfHeight * 0.75f)); // голова
+	Points.Add(Base);                                         // корпус
+	return Points;
+}
+
 
 void AFR_CharacterBase::BeginPlay()
 {
@@ -183,7 +213,7 @@ void AFR_CharacterBase::UpdateFrontVisionRays()
 		FVector EndRay = StartRay + RayDirection;
 		FCollisionQueryParams CollisionQueryParams;
 		CollisionQueryParams.AddIgnoredActor(this);
-		if (GetWorld()->LineTraceSingleByChannel(HitResult,StartRay, EndRay, ECollisionChannel::ECC_Visibility, CollisionQueryParams))
+		if (GetWorld()->LineTraceSingleByChannel(HitResult,StartRay, EndRay, ECC_FOG, CollisionQueryParams))
 		{
 			FrontVisionPoints.Add(HitResult.Location);
 		}
@@ -209,7 +239,7 @@ void AFR_CharacterBase::UpdateNearVisionRays()
 		FVector EndRay = StartRay + RayDirection;
 		FCollisionQueryParams CollisionQueryParams;
 		CollisionQueryParams.AddIgnoredActor(this);
-		if (GetWorld()->LineTraceSingleByChannel(HitResult, StartRay, EndRay, ECollisionChannel::ECC_Visibility, CollisionQueryParams))
+		if (GetWorld()->LineTraceSingleByChannel(HitResult, StartRay, EndRay, ECC_FOG, CollisionQueryParams))
 		{
 			NearVisionPoints.Add(HitResult.Location);
 		}
