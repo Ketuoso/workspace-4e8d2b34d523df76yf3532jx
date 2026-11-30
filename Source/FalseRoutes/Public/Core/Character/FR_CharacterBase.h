@@ -65,6 +65,7 @@ private:
 	void DrawNearFOGMask();
 	FVector2D WorldToFOGPixel(FVector WorldLocation);
 	void RefreshFOG();
+	void SnapOriginToTexelGrid();
 
 	UPROPERTY(EditAnywhere, Category = "FR_Movement") EFR_MovementState CurrentMovementState = EFR_MovementState::Walking;
 	UPROPERTY(EditAnywhere, Category = "FR_Movement") float WalkSpeed = 200.f;
@@ -73,7 +74,7 @@ private:
 	UPROPERTY(Transient) UMaterialInstanceDynamic* FOG_MID;
 	FVector2D FOG_OriginXY = FVector2D::ZeroVector;
 	UPROPERTY(Transient) UTextureRenderTarget2D* FOG_RT;
-	FTimerHandle RefreshFOGTimer;
+
 	TArray<FVector> FrontVisionPoints;
 	TArray<FVector> NearVisionPoints;
 	TArray<FCanvasUVTri> NearFOGTriangles;
@@ -81,7 +82,8 @@ private:
 
 
 	UPROPERTY(EditDefaultsOnly, Category = "FOG") TObjectPtr<UMaterialInterface> FOG_Material;
-	UPROPERTY(EditDefaultsOnly, Category = "FOG") float FOG_WorldSpan = 2048.f;
+	UPROPERTY(EditDefaultsOnly, Category = "FOG") float FOG_WorldSpan = 2800.f;
+	UPROPERTY(EditDefaultsOnly, Category = "FOG") int32 FOG_RTResolution = 3072;
 	UPROPERTY(EditDefaultsOnly, Category = "FOG") int32 FrontRayCount = 40;
 	UPROPERTY(EditDefaultsOnly, Category = "FOG") int32 NearRayCount = 72;
 	UPROPERTY(EditDefaultsOnly, Category = "FOG") float ViewingAngle = 110.f;

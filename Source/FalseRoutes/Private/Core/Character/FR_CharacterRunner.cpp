@@ -17,7 +17,7 @@ void AFR_CharacterRunner::EnterHiding(AFR_HiddenActor* HiddenSpot, FVector HideP
 	AFR_GameState* FR_GameState = World->GetGameState<AFR_GameState>();
 	if (!FR_GameState) return;
 
-	if (bHidden || FR_GameState->GetMatchPhase() != EFR_MatchPhase::Playing) return;
+	if (bHidden || FR_GameState->GetMatchPhase() != EFR_MatchPhase::Playing || FR_GameState->GetMatchPhase() != EFR_MatchPhase::EscapeAvailable) return;
 
 	bHidden = true;
 	CurrentHiddenSpot = HiddenSpot;
@@ -40,7 +40,7 @@ void AFR_CharacterRunner::ExitHiding(FVector ExitPointLocation)
 	AFR_GameState* FR_GameState = World->GetGameState<AFR_GameState>();
 	if (!FR_GameState) return;
 
-	if (!bHidden || FR_GameState->GetMatchPhase() != EFR_MatchPhase::Playing) return;
+	if (!bHidden || FR_GameState->GetMatchPhase() != EFR_MatchPhase::Playing || FR_GameState->GetMatchPhase() != EFR_MatchPhase::EscapeAvailable) return;
 
 	TArray<TEnumAsByte<EObjectTypeQuery>> ObjectTypes;
 	ObjectTypes.Add(UEngineTypes::ConvertToObjectType(ECC_Pawn));

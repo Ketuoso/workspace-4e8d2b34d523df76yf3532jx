@@ -21,7 +21,7 @@
 AFR_CharacterBase::AFR_CharacterBase()
 {
 
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
 
 
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
@@ -42,7 +42,7 @@ AFR_CharacterBase::AFR_CharacterBase()
 	bUseControllerRotationRoll = false;
 
 	// Движение не должно перезаписывать поворот к курсору.
-	GetCharacterMovement()->bOrientRotationToMovement = false;
+	GetCharacterMovement()->bOrientRotationToMovement = true;
 
 	// CameraBoom не должен поворачиваться вместе с персонажем.
 	CameraBoom->SetUsingAbsoluteRotation(true);
@@ -116,15 +116,14 @@ void AFR_CharacterBase::BeginPlay()
 	Super::BeginPlay();
 	
 	InizializationRenderTarget();
-
-	GetWorldTimerManager().SetTimer(RefreshFOGTimer, this, &AFR_CharacterBase::RefreshFOG, 0.025f, true);
 }
 
 
 void AFR_CharacterBase::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-
+	
+	RefreshFOG();
 }
 
 void AFR_CharacterBase::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -137,7 +136,7 @@ void AFR_CharacterBase::InizializationRenderTarget()
 {
 	if (!IsLocallyControlled()) return;
 
-	FOG_RT = UKismetRenderingLibrary::CreateRenderTarget2D(this, FOG_WorldSpan, FOG_WorldSpan, ETextureRenderTargetFormat::RTF_RGBA8, FLinearColor::Black, false, false);
+	FOG_RT = UKismetRenderingLibrary::CreateRenderTarget2D(this, FOG_RTResolution, FOG_RTResolution, ETextureRenderTargetFormat::RTF_RGBA8, FLinearColor::Black, false, false);
 	if (!FOG_Material) return;
 
 	FOG_MID = UMaterialInstanceDynamic::Create(FOG_Material, this);
@@ -265,8 +264,8 @@ void AFR_CharacterBase::DrawNearFOGMask()
 FVector2D AFR_CharacterBase::WorldToFOGPixel(FVector WorldLocation)
 {
 	FVector2D PixelPosition;
-	PixelPosition.X = ((WorldLocation.X - FOG_OriginXY.X) / FOG_WorldSpan) * 2048.f;
-	PixelPosition.Y = ((WorldLocation.Y - FOG_OriginXY.Y) / FOG_WorldSpan) * 2048.f;
+	PixelPosition.X = ((WorldLocation.X - FOG_OriginXY.X) / FOG_WorldSpan) * FOG_RTResolution;
+	PixelPosition.Y = ((WorldLocation.Y - FOG_OriginXY.Y) / FOG_WorldSpan) * FOG_RTResolution;
 	return PixelPosition;
 }
 
@@ -275,8 +274,16 @@ void AFR_CharacterBase::RefreshFOG()
 	if (!FOG_RT) return;
 
 	UpdateFOGOrigin();
+	SnapOriginToTexelGrid();
 	UpdateFrontVisionRays();
 	UpdateNearVisionRays();
+}
+
+void AFR_CharacterBase::SnapOriginToTexelGrid()
+{
+	const float TexelWorldSize = FOG_WorldSpan / static_cast<float>(FOG_RTResolution);
+	FOG_OriginXY.X = FMath::GridSnap(FOG_OriginXY.X, TexelWorldSize);
+	FOG_OriginXY.Y = FMath::GridSnap(FOG_OriginXY.Y, TexelWorldSize);
 }
 
 

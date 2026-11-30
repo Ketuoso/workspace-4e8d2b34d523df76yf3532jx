@@ -9,6 +9,7 @@
 
 class UFR_ObjectiveSourceComponent;
 class AFR_CharacterBase;
+class UBoxComponent;
 
 UENUM()
 enum class EFR_DoorState
@@ -38,6 +39,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Objectives") TObjectPtr<UFR_ObjectiveSourceComponent> ObjectiveSource;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Objectives") EFR_DoorState DoorState = EFR_DoorState::Closed;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Door") TObjectPtr<UStaticMeshComponent> Wall;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Door") TObjectPtr<UStaticMeshComponent> Door;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Door") TObjectPtr<UBoxComponent> BlockFOG;
 private:
 
 	bool ResolveObjectiveId(FName SourceNodeId, FName& OutObjectiveId) const;

@@ -10,6 +10,7 @@
 #include "Core/Components/FR_InteractionComponent.h"
 #include "Core/UI/HUD/FR_HUD.h"
 #include "Core/Interface/FR_Interactable.h"
+#include "GameFramework/CharacterMovementComponent.h"
 
 void AFR_PlayerController::BeginPlay()
 {
@@ -199,6 +200,9 @@ void AFR_PlayerController::LookAtRotation()
 {
 	if (!IsGameplayInputAllowed()) return;
 	if (!OwnerCharacter) return;
+
+	if (OwnerCharacter->GetVelocity().Size2D() > 5.f) return;
+
 
 	FVector RayOrigin;
 	FVector RayDirection;

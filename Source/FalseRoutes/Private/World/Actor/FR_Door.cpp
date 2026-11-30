@@ -8,6 +8,7 @@
 #include "Core/Components/FR_ObjectiveComponent.h"
 #include "Core/Components/FR_ObjectiveSourceComponent.h"
 #include "Core/Data/FR_ObjectiveIds.h"
+#include "Components/BoxComponent.h"
 
 
 AFR_Door::AFR_Door()
@@ -15,6 +16,16 @@ AFR_Door::AFR_Door()
 
 	PrimaryActorTick.bCanEverTick = false;
 	ObjectiveSource =CreateDefaultSubobject<UFR_ObjectiveSourceComponent>(TEXT("ObjectiveSource"));
+
+	Wall = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Wall"));
+	Doorway = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Doorway"));
+	Door = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Door"));
+	BlockFOG = CreateDefaultSubobject<UBoxComponent>(TEXT("BlockFOG"));
+
+	Wall->SetupAttachment(RootComponent);
+	Door->SetupAttachment(Wall);
+	BlockFOG->SetupAttachment(Wall);
+
 }
 
 void AFR_Door::Interact_Implementation(AFR_CharacterBase* Interactor)
