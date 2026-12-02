@@ -20,6 +20,8 @@ public:
 	void ShowInteractionPrompt(const FText& PromptText);
 	void HideInteractionPrompt();
 
+	void ShowWonAndLostScreen(bool bWon);
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -34,4 +36,18 @@ private:
 	UPROPERTY(EditAnywhere)
 	TSubclassOf<UFR_OverlayWidget> OverlayWidgetClass;
 
+
+
+	UPROPERTY()
+	TObjectPtr<UUserWidget>  WinWidget;
+
+	UPROPERTY(EditAnywhere)
+	TSubclassOf<UUserWidget> WinWidgetClass;
+
+
+	UPROPERTY()
+	TObjectPtr<UUserWidget>  LostWidget;
+
+	UPROPERTY(EditAnywhere)
+	TSubclassOf<UUserWidget> LostWidgetClass;
 };

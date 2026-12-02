@@ -6,7 +6,9 @@
 #include "GameFramework/GameModeBase.h"
 #include "Core/Data/FR_MatchPhase.h"
 #include "Core/Data/FR_ObjectiveGraphTypes.h"
+#include "Core/Data/FR_ObjectiveIds.h"
 #include "FR_LevelGameMode.generated.h"
+
 
 class UFR_ObjectiveGraphAsset;
 class UFR_ObjectiveSourceComponent;
@@ -44,6 +46,7 @@ public:
 protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Objectives") FName EscapeAvailableObjectiveId = FName(TEXT("Generator.Start"));
+	UPROPERTY(EditDefaultsOnly, Category = "Objectives") FName WinObjectiveId = FName(TEXT("Escape.Warehouse"));
 
 
 	UPROPERTY(EditDefaultsOnly, Category = "Objectives|Generation") TObjectPtr<UFR_ObjectiveGraphAsset> ObjectiveGraphAsset = nullptr;

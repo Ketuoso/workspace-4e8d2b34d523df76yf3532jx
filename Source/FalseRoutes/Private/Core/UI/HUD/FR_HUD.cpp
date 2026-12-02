@@ -16,6 +16,29 @@ void AFR_HUD::HideInteractionPrompt()
 	OverlayWidget->HideInteractionPrompt();
 }
 
+void AFR_HUD::ShowWonAndLostScreen(bool bWon)
+{
+	if (bWon)
+	{
+		if (WinWidgetClass)
+		{
+			UUserWidget* Widget = CreateWidget<UUserWidget>(GetWorld(), WinWidgetClass);
+			WinWidget = Cast<UUserWidget>(Widget);
+			WinWidget->AddToViewport();
+		}
+	}
+	else
+	{
+		if (LostWidgetClass)
+		{
+			UUserWidget* Widget = CreateWidget<UUserWidget>(GetWorld(), LostWidgetClass);
+			LostWidget = Cast<UUserWidget>(Widget);
+			LostWidget->AddToViewport();
+		}
+
+	}
+}
+
 void AFR_HUD::BeginPlay()
 {
 	if (OverlayWidgetClass)

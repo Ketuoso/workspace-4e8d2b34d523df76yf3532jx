@@ -98,7 +98,12 @@ bool AFR_LevelGameMode::TryAdvanceObjective(FName ObjectiveId, AActor* SourceAct
 bool AFR_LevelGameMode::TryCompletedObjective(FName ObjectiveId, AActor* SourceActor)
 {
 	AFR_GameState* FRGameState = GetGameState<AFR_GameState>();
-	if (!FRGameState || FRGameState->GetMatchPhase() != EFR_MatchPhase::Playing) return false;
+	if (!FRGameState) return false;
+
+	const EFR_MatchPhase CurrentPhase = FRGameState->GetMatchPhase();
+
+	const bool bCanComplete = CurrentPhase == EFR_MatchPhase::Playing || (CurrentPhase == EFR_MatchPhase::EscapeAvailable && ObjectiveId == WinObjectiveId);
+	if (!bCanComplete) return false;
 
 	UFR_ObjectiveComponent* Objectives = FRGameState->GetObjectiveComponent();
 	if (!Objectives) return false;
@@ -256,7 +261,8 @@ bool AFR_LevelGameMode::InitializeProceduralObjectives()
 	}
 
 	ActiveObjectiveGraph = MoveTemp(GeneratedGraph);
-	EscapeAvailableObjectiveId =ActiveObjectiveGraph.EscapeAvailableObjectiveId;
+	EscapeAvailableObjectiveId = ActiveObjectiveGraph.EscapeAvailableObjectiveId;
+	WinObjectiveId = ActiveObjectiveGraph.RootObjectiveId;
 
 	TryAutoCompleteObjectives();
 
@@ -659,6 +665,17 @@ void AFR_LevelGameMode::RegisterTestObjectives()
 
 void AFR_LevelGameMode::HandleObjectiveChanged(FName ObjectiveId)
 {
+	AFR_GameState* FRGameState = GetGameState<AFR_GameState>();
+	if (!FRGameState) return;
+	UFR_ObjectiveComponent* Objectives = FRGameState->GetObjectiveComponent();
+
+	if (ObjectiveId == WinObjectiveId && Objectives->IsObjectiveCompleted(WinObjectiveId))
+	{
+		RequestWin();
+		return;
+	}
+
+
 	const TArray<FName> RequestedObjectiveIds = DiscoveryRequestedObjectiveIds.Array();
 
 	for (const FName RequestedObjectiveId : RequestedObjectiveIds)
@@ -669,12 +686,6 @@ void AFR_LevelGameMode::HandleObjectiveChanged(FName ObjectiveId)
 	TryAutoCompleteObjectives();
 
 	if (ObjectiveId != EscapeAvailableObjectiveId) return;
-
-	AFR_GameState* FRGameState = GetGameState<AFR_GameState>();
-
-	if (!FRGameState) return;
-	UFR_ObjectiveComponent* Objectives = FRGameState->GetObjectiveComponent();
-
 	if (Objectives && Objectives->IsObjectiveCompleted(EscapeAvailableObjectiveId))
 	{
 		RequestEscapeAvailable();
