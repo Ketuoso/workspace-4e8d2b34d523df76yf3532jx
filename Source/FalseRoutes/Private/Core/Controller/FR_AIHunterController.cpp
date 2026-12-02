@@ -7,6 +7,9 @@
 #include "Core/GameMode/FR_LevelGameMode.h"
 #include "Core/GameState/FR_GameState.h"
 
+#include "Core/Character/FR_CharacterHunter.h"
+#include "World/Actor/FR_PatrolPoint.h"
+
 #include "Perception/AIPerceptionComponent.h"
 #include "Perception/AIPerceptionTypes.h"
 #include "Perception/AISenseConfig_Sight.h"
@@ -54,6 +57,7 @@ void AFR_AIHunterController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 	GetWorldTimerManager().ClearTimer(AIUpdateTimerHandle);
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
+	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -69,8 +73,20 @@ void AFR_AIHunterController::OnPossess(APawn* InPawn)
 	bHasLastKnownLocation = false;
 	bHasChaseMoveRequest = false;
 
-	SetAIState(EFR_HunterAIState::Patrol);
+	if (AFR_CharacterHunter* Hunter = Cast<AFR_CharacterHunter>(InPawn))
+	{
+		CurrentPatrolPoint = Hunter->GetInitialPatrolPoint();
+	}
+	else
+	{
+		CurrentPatrolPoint = nullptr;
+	}
+
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
+	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
+
+	EnterPatrol();
+
 	GetWorldTimerManager().SetTimer(AIUpdateTimerHandle,this,&AFR_AIHunterController::UpdateAI,AIUpdateInterval,true,0.f);
 }
 
@@ -113,6 +129,7 @@ void AFR_AIHunterController::UpdateAI()
 	{
 		if (CurrentAIState != EFR_HunterAIState::Inactive)
 		{
+			GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
 			StopMovement();
 			SetAIState(EFR_HunterAIState::Inactive);
 		}
@@ -121,6 +138,11 @@ void AFR_AIHunterController::UpdateAI()
 
 	switch (CurrentAIState)
 	{
+	case EFR_HunterAIState::Patrol:
+	{
+		UpdatePatrol();
+		break;
+	}
 	case EFR_HunterAIState::Chase:
 	{
 		UpdateChase();
@@ -133,7 +155,6 @@ void AFR_AIHunterController::UpdateAI()
 		break;
 	}
 
-	case EFR_HunterAIState::Patrol:
 	case EFR_HunterAIState::InspectHidingSpot:
 	case EFR_HunterAIState::Inactive:
 	default:
@@ -152,6 +173,7 @@ void AFR_AIHunterController::EnterChase()
 	}
 
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
+	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
 
 	if (CurrentAIState != EFR_HunterAIState::Chase)
 	{
@@ -205,6 +227,7 @@ void AFR_AIHunterController::EnterSearch()
 {
 	bHasChaseMoveRequest = false;
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
+	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
 
 	if (!bHasLastKnownLocation)
 	{
@@ -241,6 +264,7 @@ void AFR_AIHunterController::FinishSearch()
 void AFR_AIHunterController::EnterPatrol()
 {
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
+	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
 	StopMovement();
 
 	CurrentRunner = nullptr;
@@ -249,6 +273,83 @@ void AFR_AIHunterController::EnterPatrol()
 	bHasChaseMoveRequest = false;
 
 	SetAIState(EFR_HunterAIState::Patrol);
+	MoveToCurrentPatrolPoint();
+}
+
+void AFR_AIHunterController::UpdatePatrol()
+{
+	AFR_PatrolPoint* PatrolPoint = CurrentPatrolPoint.Get();
+	APawn* HunterPawn = GetPawn();
+
+	if (!PatrolPoint || !HunterPawn) return;
+	if (GetWorldTimerManager().IsTimerActive(PatrolWaitTimerHandle)) return;
+	if (GetMoveStatus() != EPathFollowingStatus::Idle) return;
+
+	const float DistanceToPoint = FVector::Dist2D(HunterPawn->GetActorLocation(),PatrolPoint->GetActorLocation());
+
+	if (DistanceToPoint > PatrolAcceptanceRadius)
+	{
+		MoveToCurrentPatrolPoint();
+		return;
+	}
+
+	StartPatrolWait();
+}
+
+void AFR_AIHunterController::MoveToCurrentPatrolPoint()
+{
+	if (CurrentAIState != EFR_HunterAIState::Patrol) return;
+
+	AFR_PatrolPoint* PatrolPoint = CurrentPatrolPoint.Get();
+
+	if (!PatrolPoint)
+	{
+		UE_LOG(LogTemp,Warning,TEXT("Hunter has no patrol point. Patrol is idle."));
+		return;
+	}
+
+	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
+	MoveToActor(PatrolPoint,PatrolAcceptanceRadius);
+}
+
+void AFR_AIHunterController::StartPatrolWait()
+{
+	if (CurrentAIState != EFR_HunterAIState::Patrol) return;
+
+	AFR_PatrolPoint* PatrolPoint = CurrentPatrolPoint.Get();
+	if (!PatrolPoint) return;
+
+	if (GetWorldTimerManager().IsTimerActive(PatrolWaitTimerHandle)) return;
+	const float WaitDuration = FMath::Max(0.f,PatrolPoint->GetWaitDuration());
+
+	if (WaitDuration <= KINDA_SMALL_NUMBER)
+	{
+		FinishPatrolWait();
+		return;
+	}
+	GetWorldTimerManager().SetTimer(PatrolWaitTimerHandle,this,&AFR_AIHunterController::FinishPatrolWait,WaitDuration,false);
+}
+
+void AFR_AIHunterController::FinishPatrolWait()
+{
+	if (CurrentAIState != EFR_HunterAIState::Patrol) return;
+	AdvancePatrolPoint();
+}
+
+void AFR_AIHunterController::AdvancePatrolPoint()
+{
+	AFR_PatrolPoint* CompletedPoint = CurrentPatrolPoint.Get();
+	if (!CompletedPoint) return;
+
+	CurrentPatrolPoint = CompletedPoint->GetNextPatrolPoint();
+
+	if (!CurrentPatrolPoint.IsValid())
+	{
+		UE_LOG(LogTemp,Display,TEXT("Hunter patrol route finished."));
+		return;
+	}
+
+	MoveToCurrentPatrolPoint();
 }
 
 bool AFR_AIHunterController::TryCaptureRunner()
@@ -267,6 +368,8 @@ bool AFR_AIHunterController::TryCaptureRunner()
 	if (!FRGameMode) return false;
 
 	bHasChaseMoveRequest = false;
+
+	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
 
 	StopMovement();
 	SetAIState(EFR_HunterAIState::Inactive);

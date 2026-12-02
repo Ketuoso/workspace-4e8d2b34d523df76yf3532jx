@@ -9,6 +9,7 @@
 class UAIPerceptionComponent;
 class UAISenseConfig_Sight;
 class AFR_CharacterRunner;
+class AFR_PatrolPoint;
 
 struct FAIStimulus;
 
@@ -52,6 +53,11 @@ private:
 	void FinishSearch();
 
 	void EnterPatrol();
+	void UpdatePatrol();
+	void MoveToCurrentPatrolPoint();
+	void StartPatrolWait();
+	void FinishPatrolWait();
+	void AdvancePatrolPoint();
 
 	bool TryCaptureRunner();
 	bool IsMatchActive() const;
@@ -67,10 +73,12 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Chase") float ChaseRepathDistance = 100.f;
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Search") float SearchAcceptanceRadius = 80.f;
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Search") float SearchDuration = 2.f;
+	UPROPERTY(EditDefaultsOnly, Category = "AI|Patrol") float PatrolAcceptanceRadius = 80.f;
 
 	UPROPERTY(VisibleAnywhere, Category = "AI|Debug") EFR_HunterAIState CurrentAIState = EFR_HunterAIState::Patrol;
 
 	TWeakObjectPtr<AFR_CharacterRunner> CurrentRunner = nullptr;
+	TWeakObjectPtr<AFR_PatrolPoint> CurrentPatrolPoint = nullptr;
 
 	FVector LastKnownLocation = FVector::ZeroVector;
 	FVector LastChaseRequestTargetLocation = FVector::ZeroVector;
@@ -81,4 +89,5 @@ private:
 
 	FTimerHandle AIUpdateTimerHandle;
 	FTimerHandle SearchTimerHandle;
+	FTimerHandle PatrolWaitTimerHandle;
 };
