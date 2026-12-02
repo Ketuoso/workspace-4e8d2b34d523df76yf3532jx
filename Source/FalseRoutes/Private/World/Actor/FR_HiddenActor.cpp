@@ -26,22 +26,28 @@ AFR_HiddenActor::AFR_HiddenActor()
 
 void AFR_HiddenActor::Interact_Implementation(AFR_CharacterBase* Interactor)
 {
-	if (AFR_CharacterRunner* Runner = Cast<AFR_CharacterRunner>(Interactor))
+	AFR_CharacterRunner* Runner = Cast<AFR_CharacterRunner>(Interactor);
+
+	if (!Runner) return;
+
+	if (!Runner->IsRunnerHidden())
 	{
-		if (!Runner->IsRunnerHidden())
-		{
-			Runner->EnterHiding(this,HidePoint->GetComponentLocation());
-		}
-		else
-		{
-			Runner->ExitHiding(ExitPoint->GetComponentLocation());
-		}
+		Runner->EnterHiding(this,HidePoint->GetComponentLocation());
+		return;
 	}
+
+	// Выйти можно только из того укрытия, в котором находится беглец.
+	if (Runner->GetHiddenActor() != this) return;
+	Runner->ExitHiding(ExitPoint->GetComponentLocation());
 }
 
 bool AFR_HiddenActor::CanInteract_Implementation(AFR_CharacterBase* Interactor)
 {
-	return false;
+	AFR_CharacterRunner* Runner = Cast<AFR_CharacterRunner>(Interactor);
+
+	if (!Runner) return false;
+	if (!Runner->IsRunnerHidden()) return true;
+	return Runner->GetHiddenActor() == this;
 }
 
 

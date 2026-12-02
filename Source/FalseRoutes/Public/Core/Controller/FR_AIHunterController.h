@@ -6,10 +6,21 @@
 #include "AIController.h"
 #include "FR_AIHunterController.generated.h"
 
+class UAIPerceptionComponent;
+class UAISenseConfig_Sight;
 class AFR_CharacterRunner;
-class AFR_HiddenActor;
 
 struct FAIStimulus;
+
+UENUM()
+enum class EFR_HunterAIState : uint8
+{
+	Patrol,
+	Chase,
+	Search,
+	InspectHidingSpot,
+	Inactive
+};
 
 /**
  * 
@@ -25,34 +36,49 @@ public:
 protected:
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void OnPossess(APawn* InPawn) override;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AI Settings") TObjectPtr<UAIPerceptionComponent> AI_Perception;
 
 private:
 
-	void CheckPatrol();
-	void CheckChase();
-	void RefreshRunnerSight();
-	void SearchLastKnowArea();
-	void CheckCapture();
+	UFUNCTION() void OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus Stimulus);
 
-	UFUNCTION() void OnTargetPerceptionUpdate(AActor* Actor, FAIStimulus Stimulus);
+	void UpdateAI();
+	void EnterChase();
+	void UpdateChase();
 
-	UPROPERTY(EditAnywhere, Category = "AI Settings", meta = (ClampMin = "0.1")) float TimerChase = 0.2f;
-	UPROPERTY(EditAnywhere, Category = "AI Settings", meta = (ClampMin = "0.1")) float TimerPatrol = 0.2f;
+	void EnterSearch();
+	void UpdateSearch();
+	void FinishSearch();
 
-	AFR_CharacterRunner* CurrentRunner = nullptr;
-	AFR_HiddenActor* SuspectedHidingSpot = nullptr;
-	
+	void EnterPatrol();
+
+	bool TryCaptureRunner();
+	bool IsMatchActive() const;
+
+	void SetAIState(EFR_HunterAIState NewState);
+
+	UPROPERTY(VisibleAnywhere, Category = "AI|Perception") TObjectPtr<UAIPerceptionComponent> AI_Perception;
+	UPROPERTY() TObjectPtr<UAISenseConfig_Sight> SightConfig;
+
+	UPROPERTY(EditDefaultsOnly, Category = "AI|Update", meta = (ClampMin = "0.05")) float AIUpdateInterval = 0.2f;
+	UPROPERTY(EditDefaultsOnly, Category = "AI|Chase") float CaptureDistance = 120.f;
+	UPROPERTY(EditDefaultsOnly, Category = "AI|Chase") float ChaseAcceptanceRadius = 90.f;
+	UPROPERTY(EditDefaultsOnly, Category = "AI|Chase") float ChaseRepathDistance = 100.f;
+	UPROPERTY(EditDefaultsOnly, Category = "AI|Search") float SearchAcceptanceRadius = 80.f;
+	UPROPERTY(EditDefaultsOnly, Category = "AI|Search") float SearchDuration = 2.f;
+
+	UPROPERTY(VisibleAnywhere, Category = "AI|Debug") EFR_HunterAIState CurrentAIState = EFR_HunterAIState::Patrol;
+
+	TWeakObjectPtr<AFR_CharacterRunner> CurrentRunner = nullptr;
+
+	FVector LastKnownLocation = FVector::ZeroVector;
+	FVector LastChaseRequestTargetLocation = FVector::ZeroVector;
+
 	bool bCanSeeRunner = false;
 	bool bHasLastKnownLocation = false;
-	bool bInvestigatingNoise = false;
-	bool bCheckingHigingSpot = false;
-	bool bRunnerCaught = false;
-	FVector LastKnownLocation = FVector::ZeroVector;
+	bool bHasChaseMoveRequest = false;
 
-	FTimerHandle TimerChaseHandle;
-	FTimerHandle TImerPatrolHandle;
-
+	FTimerHandle AIUpdateTimerHandle;
+	FTimerHandle SearchTimerHandle;
 };

@@ -8,6 +8,7 @@
 
 
 class AFR_HiddenActor;
+class UAIPerceptionStimuliSourceComponent;
 /**
  * 
  */
@@ -19,6 +20,8 @@ class FALSEROUTES_API AFR_CharacterRunner : public AFR_CharacterBase
 
 public:
 
+	AFR_CharacterRunner();
+
 	virtual bool CanFollowCursor() const override;
 	virtual bool IsPerceivableByOthers() const override;
 
@@ -27,6 +30,10 @@ public:
 
 	void EnterHiding(AFR_HiddenActor* HiddenSpot, FVector HidePointLocation);
 	void ExitHiding(FVector ExitPointLocation);
+
+protected:
+
+	UPROPERTY(VisibleAnywhere, Category = "AI|Perception") TObjectPtr<UAIPerceptionStimuliSourceComponent> PerceptionStimuliSource;
 
 private:
 

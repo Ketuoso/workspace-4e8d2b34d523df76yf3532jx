@@ -14,4 +14,7 @@ class FALSEROUTES_API AFR_CharacterHunter : public AFR_CharacterBase
 {
 	GENERATED_BODY()
 	
+public:
+
+	AFR_CharacterHunter();
 };

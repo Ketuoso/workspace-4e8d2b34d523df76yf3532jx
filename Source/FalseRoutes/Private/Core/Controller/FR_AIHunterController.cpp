@@ -2,144 +2,296 @@
 
 
 #include "Core/Controller/FR_AIHunterController.h"
-#include "Perception/AIPerceptionComponent.h"
+
 #include "Core/Character/FR_CharacterRunner.h"
-#include "Perception/AIPerceptionTypes.h"
 #include "Core/GameMode/FR_LevelGameMode.h"
 #include "Core/GameState/FR_GameState.h"
-#include "World/Actor/FR_HiddenActor.h"
+
+#include "Perception/AIPerceptionComponent.h"
+#include "Perception/AIPerceptionTypes.h"
+#include "Perception/AISenseConfig_Sight.h"
+#include "Perception/AISense_Sight.h"
+
+#include "Navigation/PathFollowingComponent.h"
+
+#include "TimerManager.h"
 
 
 AFR_AIHunterController::AFR_AIHunterController()
 {
 	AI_Perception = CreateDefaultSubobject<UAIPerceptionComponent>(TEXT("AI_Perception"));
+	SightConfig = CreateDefaultSubobject<UAISenseConfig_Sight>(TEXT("SightConfig"));
+
+	SightConfig->SightRadius = 1400.f;
+	SightConfig->LoseSightRadius = 1550.f;
+	SightConfig->PeripheralVisionAngleDegrees = 100.f;
+
+	SightConfig->DetectionByAffiliation.bDetectEnemies = true;
+	SightConfig->DetectionByAffiliation.bDetectNeutrals = true;
+	SightConfig->DetectionByAffiliation.bDetectFriendlies = true;
+
+	AI_Perception->ConfigureSense(*SightConfig);
+	AI_Perception->SetDominantSense(SightConfig->GetSenseImplementation());
+	SetPerceptionComponent(*AI_Perception);
 }
 
 void AFR_AIHunterController::BeginPlay()
 {
 	Super::BeginPlay();
 
-	AI_Perception->OnTargetPerceptionInfoUpdated.AddUniqueDynamic(this, &AFR_AIHunterController::OnTargetPerceptionUpdate);
+	if (AI_Perception)
+	{
+		AI_Perception->OnTargetPerceptionUpdated.AddUniqueDynamic(this, &AFR_AIHunterController::OnTargetPerceptionUpdated);
+	}
+}
+
+void AFR_AIHunterController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (AI_Perception)
+	{
+		AI_Perception->OnTargetPerceptionUpdated.RemoveDynamic(this, &AFR_AIHunterController::OnTargetPerceptionUpdated);
+	}
+
+	GetWorldTimerManager().ClearTimer(AIUpdateTimerHandle);
+	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
+	Super::EndPlay(EndPlayReason);
 }
 
 void AFR_AIHunterController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
 
-	//Ранее в Blueprint здесь был Delay 0.3 sec и получаение игрока
+	CurrentRunner = nullptr;
+	LastKnownLocation = FVector::ZeroVector;
+	LastChaseRequestTargetLocation = FVector::ZeroVector;
 
-	GetWorldTimerManager().SetTimer(TimerChaseHandle, this, &AFR_AIHunterController::CheckChase, TimerChase, true);
-	GetWorldTimerManager().SetTimer(TimerChaseHandle, this, &AFR_AIHunterController::CheckPatrol, TimerPatrol, true);
+	bCanSeeRunner = false;
+	bHasLastKnownLocation = false;
+	bHasChaseMoveRequest = false;
 
-	CheckChase();
+	SetAIState(EFR_HunterAIState::Patrol);
+	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
+	GetWorldTimerManager().SetTimer(AIUpdateTimerHandle,this,&AFR_AIHunterController::UpdateAI,AIUpdateInterval,true,0.f);
 }
 
-void AFR_AIHunterController::CheckPatrol()
+void AFR_AIHunterController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus Stimulus)
 {
-	if (!bCanSeeRunner && bHasLastKnownLocation && !bRunnerCaught && !bInvestigatingNoise && !bCheckingHigingSpot)
+	if (!IsMatchActive()) return;
+
+	AFR_CharacterRunner* Runner = Cast<AFR_CharacterRunner>(Actor);
+
+	if (!Runner) return;
+
+	const bool bSuccessfullySensed = Stimulus.WasSuccessfullySensed();
+	const bool bVisibleRunner = bSuccessfullySensed && !Runner->IsRunnerHidden();
+
+	if (bVisibleRunner)
 	{
-
-		//тут актор должен патрилировать пространство, сейчас он в Blueprint просто выбирает рандомнуб позицию и идет к ней, нужно заменить на какое-то логичное патрулирование.
-	}
-}
-
-void AFR_AIHunterController::CheckChase()
-{
-	CheckCapture();
-	if (bRunnerCaught || !bCanSeeRunner) return;
-	if (!IsValid(CurrentRunner)) return;
-
-	LastKnownLocation = CurrentRunner->GetActorLocation();
-	bHasLastKnownLocation = true;
-
-	float Distance; // = GetDistanceTo(CurrentRunner); Нужно получить дистанцию видимого до раннера
-
-	// if(Distance >= 50.f || GetMoveStatus() != EPathFollowingStatus::Idle) Тут должна быть проверка расстояния до раннера и проверка стоит ли сейчас охотник.
-
-	MoveToActor(CurrentRunner,50.f);
-}
-
-void AFR_AIHunterController::RefreshRunnerSight()
-{
-	if (!IsValid(CurrentRunner)) return;
-	TArray<AActor*> OutActors;// = AI_Perception->GetCurrentlyPerceivedActors();  не полный код тут, в Blueprint GetCurrentlyPerceivedActors() получал AISence Sight
-	if ((OutActors.Contains(CurrentRunner)  || CurrentRunner->IsRunnerHidden()) == bCanSeeRunner) return;
-	if (OutActors.Contains(CurrentRunner) || CurrentRunner->IsRunnerHidden())
-	{
+		CurrentRunner = Runner;
 		bCanSeeRunner = true;
-		LastKnownLocation = CurrentRunner->GetActorLocation();
 		bHasLastKnownLocation = true;
-		bInvestigatingNoise = false;
-		bCheckingHigingSpot = false;
-		SuspectedHidingSpot = nullptr;
+		LastKnownLocation = Runner->GetActorLocation();
 
-		// Видит раннера и переходит к его преследованию
-		CheckChase();
-
-	}
-	else
-	{
-		bCanSeeRunner = false;
-
-		StopMovement();
-		
-		if () // Ттут было разделение видил ли охотник как игрок спрятался в шкаф
-		{
-			if (AFR_HiddenActor* HiddenActor = Cast<AFR_HiddenActor>(CurrentRunner->GetHiddenActor()))
-			{
-				SuspectedHidingSpot = HiddenActor;
-			}
-			bCheckingHigingSpot = true;
-			bHasLastKnownLocation = false;
-			// Движение к шкафу и осмотр его
-		}
-		else
-		{
-			if (bHasLastKnownLocation)
-			{
-				// Двжиние в последнию точку где видел игрока
-			}
-		}
-	}
-}
-
-void AFR_AIHunterController::SearchLastKnowArea()
-{
-	// поиск последней точки
-}
-
-void AFR_AIHunterController::CheckCapture()
-{
-	UWorld* World = GetWorld();
-	if (!World) return;
-
-	AFR_LevelGameMode* GameMode = World->GetAuthGameMode<AFR_LevelGameMode>();
-	if (!GameMode) return;
-
-	AFR_GameState* FR_GameState = GetWorld()->GetGameState<AFR_GameState>();
-	if (!FR_GameState) return;
-
-	if (FR_GameState->GetMatchPhase() == EFR_MatchPhase::Won || FR_GameState->GetMatchPhase() == EFR_MatchPhase::Lost ||
-		!IsValid(CurrentRunner) || !bCanSeeRunner || CurrentRunner->IsRunnerHidden() || bRunnerCaught) // Если матч закончен победой или поражением или нет текущего раннера или раннер в состоянии спрятан или раннер пойман.
-	{
+		EnterChase();
 		return;
 	}
-	
-	float Distance; // = GetDistanceTo(CurrentRunner); Нужно получить дистанцию видимого до раннера
 
-	if (Distance >= 120.f) return;
+	// Потеря стимула другого беглеца не должна сбрасывать текущую цель.
+	if (CurrentRunner.Get() != Runner) return;
 
-	bRunnerCaught = true;
-	StopMovement();
-	GameMode->RequestLose();
+	bCanSeeRunner = false;
+
+	if (CurrentAIState == EFR_HunterAIState::Chase)
+	{
+		EnterSearch();
+	}
 }
 
-void AFR_AIHunterController::OnTargetPerceptionUpdate(AActor* Actor, FAIStimulus Stimulus)
+void AFR_AIHunterController::UpdateAI()
 {
-	if (AFR_CharacterRunner* TargetRunner = Cast<AFR_CharacterRunner>(Actor))
+	if (!IsMatchActive())
 	{
-		CurrentRunner = TargetRunner;
-
-		RefreshRunnerSight();
+		if (CurrentAIState != EFR_HunterAIState::Inactive)
+		{
+			StopMovement();
+			SetAIState(EFR_HunterAIState::Inactive);
+		}
+		return;
 	}
+
+	switch (CurrentAIState)
+	{
+	case EFR_HunterAIState::Chase:
+	{
+		UpdateChase();
+		break;
+	}
+
+	case EFR_HunterAIState::Search:
+	{
+		UpdateSearch();
+		break;
+	}
+
+	case EFR_HunterAIState::Patrol:
+	case EFR_HunterAIState::InspectHidingSpot:
+	case EFR_HunterAIState::Inactive:
+	default:
+	{
+		break;
+	}
+	}
+}
+
+void AFR_AIHunterController::EnterChase()
+{
+	if (!CurrentRunner.IsValid())
+	{
+		EnterPatrol();
+		return;
+	}
+
+	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
+
+	if (CurrentAIState != EFR_HunterAIState::Chase)
+	{
+		bHasChaseMoveRequest = false;
+		SetAIState(EFR_HunterAIState::Chase);
+	}
+}
+
+void AFR_AIHunterController::UpdateChase()
+{
+	AFR_CharacterRunner* Runner = CurrentRunner.Get();
+	APawn* HunterPawn = GetPawn();
+
+	if (!IsValid(Runner) || !HunterPawn)
+	{
+		EnterPatrol();
+		return;
+	}
+
+	if (!bCanSeeRunner || Runner->IsRunnerHidden())
+	{
+		bCanSeeRunner = false;
+		EnterSearch();
+		return;
+	}
+
+	LastKnownLocation = Runner->GetActorLocation();
+	bHasLastKnownLocation = true;
+
+	if (TryCaptureRunner()) return;
+	const FVector RunnerLocation = Runner->GetActorLocation();
+
+	const bool bTargetMovedEnough =FVector::DistSquared2D(LastChaseRequestTargetLocation,RunnerLocation) >= FMath::Square(ChaseRepathDistance);
+	const bool bShouldRequestMove =!bHasChaseMoveRequest ||GetMoveStatus() == EPathFollowingStatus::Idle ||bTargetMovedEnough;
+
+	if (!bShouldRequestMove) return;
+
+	const EPathFollowingRequestResult::Type MoveResult =MoveToActor(Runner,ChaseAcceptanceRadius);
+
+	if (MoveResult == EPathFollowingRequestResult::Failed)
+	{
+		bHasChaseMoveRequest = false;
+		return;
+	}
+
+	bHasChaseMoveRequest = true;
+	LastChaseRequestTargetLocation = RunnerLocation;
+}
+
+void AFR_AIHunterController::EnterSearch()
+{
+	bHasChaseMoveRequest = false;
+	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
+
+	if (!bHasLastKnownLocation)
+	{
+		EnterPatrol();
+		return;
+	}
+
+	SetAIState(EFR_HunterAIState::Search);
+	MoveToLocation(LastKnownLocation,SearchAcceptanceRadius);
+}
+
+void AFR_AIHunterController::UpdateSearch()
+{
+	AFR_CharacterRunner* Runner = CurrentRunner.Get();
+
+	if (IsValid(Runner) &&bCanSeeRunner &&!Runner->IsRunnerHidden())
+	{
+		EnterChase();
+		return;
+	}
+
+	if (GetMoveStatus() != EPathFollowingStatus::Idle) return;
+	if (GetWorldTimerManager().IsTimerActive(SearchTimerHandle)) return;
+
+	GetWorldTimerManager().SetTimer(SearchTimerHandle,this,&AFR_AIHunterController::FinishSearch,SearchDuration,false);
+}
+
+void AFR_AIHunterController::FinishSearch()
+{
+	if (CurrentAIState != EFR_HunterAIState::Search) return;
+	EnterPatrol();
+}
+
+void AFR_AIHunterController::EnterPatrol()
+{
+	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
+	StopMovement();
+
+	CurrentRunner = nullptr;
+	bCanSeeRunner = false;
+	bHasLastKnownLocation = false;
+	bHasChaseMoveRequest = false;
+
+	SetAIState(EFR_HunterAIState::Patrol);
+}
+
+bool AFR_AIHunterController::TryCaptureRunner()
+{
+	AFR_CharacterRunner* Runner = CurrentRunner.Get();
+	APawn* HunterPawn = GetPawn();
+	if (!IsValid(Runner) ||!HunterPawn ||CurrentAIState != EFR_HunterAIState::Chase ||!bCanSeeRunner ||Runner->IsRunnerHidden() ||!IsMatchActive()) return false;
+
+	const float Distance = HunterPawn->GetDistanceTo(Runner);
+	if (Distance > CaptureDistance) return false;
+	
+	UWorld* World = GetWorld();
+	if (!World) return false;
+
+	AFR_LevelGameMode* FRGameMode =World->GetAuthGameMode<AFR_LevelGameMode>();
+	if (!FRGameMode) return false;
+
+	bHasChaseMoveRequest = false;
+
+	StopMovement();
+	SetAIState(EFR_HunterAIState::Inactive);
+
+	FRGameMode->RequestLose();
+
+	return true;
+}
+
+bool AFR_AIHunterController::IsMatchActive() const
+{
+	UWorld* World = GetWorld();
+	if (!World) return false;
+
+	const AFR_GameState* FRGameState = World->GetGameState<AFR_GameState>();
+	if (!FRGameState) return false;
+
+	const EFR_MatchPhase CurrentPhase = FRGameState->GetMatchPhase();
+	return CurrentPhase == EFR_MatchPhase::Playing || CurrentPhase == EFR_MatchPhase::EscapeAvailable;
+}
+
+void AFR_AIHunterController::SetAIState(EFR_HunterAIState NewState)
+{
+	if (CurrentAIState == NewState) return;
+	CurrentAIState = NewState;
+
+	UE_LOG(LogTemp,Display,TEXT("Hunter AI state changed: %d"),static_cast<int32>(CurrentAIState));
 }

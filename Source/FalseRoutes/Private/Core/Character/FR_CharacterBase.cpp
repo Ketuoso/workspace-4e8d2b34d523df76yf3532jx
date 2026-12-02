@@ -168,12 +168,14 @@ void AFR_CharacterBase::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	
-	RefreshFOG();
-
-	if (IsLocallyControlled())
+	if (!IsControlledByLocalPlayer())
 	{
-		UpdateIdleCursorRotation(DeltaTime);
+		return;
 	}
+
+	RefreshFOG();
+	UpdateIdleCursorRotation(DeltaTime);
+
 }
 
 void AFR_CharacterBase::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -184,7 +186,7 @@ void AFR_CharacterBase::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 void AFR_CharacterBase::InizializationRenderTarget()
 {
-	if (!IsLocallyControlled()) return;
+	if (!IsControlledByLocalPlayer()) return;
 
 	FOG_RT = UKismetRenderingLibrary::CreateRenderTarget2D(this, FOG_RTResolution, FOG_RTResolution, ETextureRenderTargetFormat::RTF_RGBA8, FLinearColor::Black, false, false);
 	if (!FOG_Material) return;

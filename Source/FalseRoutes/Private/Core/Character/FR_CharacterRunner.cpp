@@ -9,6 +9,16 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Core/Character/FR_CharacterHunter.h"
 
+#include "Perception/AIPerceptionStimuliSourceComponent.h"
+#include "Perception/AISense_Sight.h"
+
+AFR_CharacterRunner::AFR_CharacterRunner()
+{
+	PerceptionStimuliSource =CreateDefaultSubobject<UAIPerceptionStimuliSourceComponent>(TEXT("PerceptionStimuliSource"));
+	PerceptionStimuliSource->bAutoRegister = true;
+	PerceptionStimuliSource->RegisterForSense(UAISense_Sight::StaticClass());
+}
+
 bool AFR_CharacterRunner::CanFollowCursor() const
 {
 	return Super::CanFollowCursor() && !bHidden;
@@ -21,47 +31,65 @@ bool AFR_CharacterRunner::IsPerceivableByOthers() const
 
 void AFR_CharacterRunner::EnterHiding(AFR_HiddenActor* HiddenSpot, FVector HidePointLocation)
 {
-	UWorld* World =GetWorld();
+	if (!HiddenSpot || bHidden) return;
+	
+	UWorld* World = GetWorld();
 	if (!World) return;
 
-	AFR_GameState* FR_GameState = World->GetGameState<AFR_GameState>();
-	if (!FR_GameState) return;
+	AFR_GameState* FRGameState = World->GetGameState<AFR_GameState>();
+	if (!FRGameState) return;
 
-	if (bHidden || FR_GameState->GetMatchPhase() != EFR_MatchPhase::Playing || FR_GameState->GetMatchPhase() != EFR_MatchPhase::EscapeAvailable) return;
+	const EFR_MatchPhase CurrentPhase =
+		FRGameState->GetMatchPhase();
+
+	const bool bMatchActive = CurrentPhase == EFR_MatchPhase::Playing || CurrentPhase == EFR_MatchPhase::EscapeAvailable;
+
+	if (!bMatchActive) return;
 
 	bHidden = true;
 	CurrentHiddenSpot = HiddenSpot;
+
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
+
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	
+
 	SetActorLocation(HidePointLocation);
 	SetActorRotation(CurrentHiddenSpot->GetActorRotation());
 
 	SetMovementState(EFR_MovementState::Walking);
 	GetMesh()->SetVisibility(false);
+
+	if (PerceptionStimuliSource)
+	{
+		PerceptionStimuliSource->UnregisterFromSense(UAISense_Sight::StaticClass());
+	}
 }
 
 void AFR_CharacterRunner::ExitHiding(FVector ExitPointLocation)
 {
+	if (!bHidden) return;
+
 	UWorld* World = GetWorld();
 	if (!World) return;
 
-	AFR_GameState* FR_GameState = World->GetGameState<AFR_GameState>();
-	if (!FR_GameState) return;
 
-	if (!bHidden || FR_GameState->GetMatchPhase() != EFR_MatchPhase::Playing || FR_GameState->GetMatchPhase() != EFR_MatchPhase::EscapeAvailable) return;
+	AFR_GameState* FRGameState = World->GetGameState<AFR_GameState>();
+	if (!FRGameState) return;
 
-	TArray<TEnumAsByte<EObjectTypeQuery>> ObjectTypes;
-	ObjectTypes.Add(UEngineTypes::ConvertToObjectType(ECC_Pawn));
+	const EFR_MatchPhase CurrentPhase = FRGameState->GetMatchPhase();
+	const bool bMatchActive = CurrentPhase == EFR_MatchPhase::Playing ||CurrentPhase == EFR_MatchPhase::EscapeAvailable;
+	if (!bMatchActive) return;
+
+	TArray<TEnumAsByte<EObjectTypeQuery>> ObjectTypes;ObjectTypes.Add(UEngineTypes::ConvertToObjectType(ECC_Pawn));
 
 	TArray<AActor*> ActorsToIgnore;
 	ActorsToIgnore.Add(this);
-
 	TArray<AActor*> OutActors;
 
-	const bool bFound = UKismetSystemLibrary::SphereOverlapActors(this, ExitPointLocation,50.f,ObjectTypes,nullptr, ActorsToIgnore, OutActors);
-	if (bFound) return; //Позже вывод сообщения что место занято
+	const bool bExitBlocked = UKismetSystemLibrary::SphereOverlapActors(this,ExitPointLocation,50.f,ObjectTypes,nullptr,ActorsToIgnore,OutActors);
+
+	if (bExitBlocked) return;
 
 	bHidden = false;
 	SetActorLocation(ExitPointLocation);
@@ -70,4 +98,9 @@ void AFR_CharacterRunner::ExitHiding(FVector ExitPointLocation)
 	GetMesh()->SetVisibility(true);
 
 	CurrentHiddenSpot = nullptr;
+
+	if (PerceptionStimuliSource)
+	{
+		PerceptionStimuliSource->RegisterForSense(UAISense_Sight::StaticClass());
+	}
 }
