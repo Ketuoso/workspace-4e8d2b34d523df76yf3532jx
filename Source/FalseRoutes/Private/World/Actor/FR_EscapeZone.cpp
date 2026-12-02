@@ -46,7 +46,7 @@ void AFR_EscapeZone::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AFR_EscapeZone::HandleActorBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
 	if (!TryEscape(OtherActor)) return;
-	bHasTriggered = true;
+	if(bTriggerOnce) bHasTriggered = true;
 }
 
 bool AFR_EscapeZone::TryEscape(AActor* Actor)
@@ -54,7 +54,7 @@ bool AFR_EscapeZone::TryEscape(AActor* Actor)
 	AFR_CharacterRunner* Runner = Cast<AFR_CharacterRunner>(Actor);
 	
 	if (!IsValid(Runner)) return false;
-	if (!Runner->IsLocallyControlled()) return false;
+	if (!Runner->IsPlayerControlled()) return false;
 	if (bHasTriggered) return false;
 	if (!ObjectiveSource) return false;
 	if (SourceNodeId.IsNone()) return false;

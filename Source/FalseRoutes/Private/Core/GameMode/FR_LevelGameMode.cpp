@@ -11,6 +11,7 @@
 #include "Core/Generation/FR_ObjectiveGraphGenerator.h"
 #include "Core/Components/FR_ObjectiveSourceComponent.h"
 #include "EngineUtils.h"
+#include "Core/UI/HUD/FR_HUD.h"
 
 AFR_LevelGameMode::AFR_LevelGameMode()
 {
@@ -667,7 +668,9 @@ void AFR_LevelGameMode::HandleObjectiveChanged(FName ObjectiveId)
 {
 	AFR_GameState* FRGameState = GetGameState<AFR_GameState>();
 	if (!FRGameState) return;
+
 	UFR_ObjectiveComponent* Objectives = FRGameState->GetObjectiveComponent();
+	if (!Objectives) return;
 
 	if (ObjectiveId == WinObjectiveId && Objectives->IsObjectiveCompleted(WinObjectiveId))
 	{

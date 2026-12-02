@@ -96,6 +96,13 @@ void AFR_PlayerController::HandleMatchPhaseChanged(EFR_MatchPhase NewPhase, EFR_
 		SetIgnoreLookInput(true);
 
 		OwnerCharacter->GetInteractionComponent()->StopInteractionUpdates();
+		if (AFR_HUD* FR_HUD = Cast<AFR_HUD>(GetHUD()))
+		{
+			FR_HUD->HideInteractionPrompt();
+			FR_HUD->ShowWonAndLostScreen(
+				NewPhase == EFR_MatchPhase::Won
+			);
+		}
 		break;
 	}
 	default:
