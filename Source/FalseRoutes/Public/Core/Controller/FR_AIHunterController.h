@@ -10,6 +10,7 @@ class UAIPerceptionComponent;
 class UAISenseConfig_Sight;
 class AFR_CharacterRunner;
 class AFR_PatrolPoint;
+class AFR_HiddenActor;
 
 struct FAIStimulus;
 
@@ -60,6 +61,16 @@ private:
 	void FinishPatrolWait();
 	void AdvancePatrolPoint();
 
+	void EnterInspectHidingSpot();
+	void UpdateInspectHidingSpot();
+	void StartHidingSpotInspectWait();
+	void FinishHidingSpotInspection();
+
+	bool TryCaptureHiddenRunner();
+	bool CaptureCurrentRunner();
+
+	void ClearHidingSpotInspection();
+
 	bool TryCaptureRunner();
 	bool IsMatchActive() const;
 
@@ -75,11 +86,15 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Search") float SearchAcceptanceRadius = 80.f;
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Search") float SearchDuration = 2.f;
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Patrol") float PatrolAcceptanceRadius = 80.f;
+	
+	UPROPERTY(EditDefaultsOnly, Category = "AI|HidingSpot") float HidingSpotAcceptanceRadius = 80.f;
+	UPROPERTY(EditDefaultsOnly, Category = "AI|HidingSpot") float HidingSpotInspectDuration = 1.f;
 
 	UPROPERTY(VisibleAnywhere, Category = "AI|Debug") EFR_HunterAIState CurrentAIState = EFR_HunterAIState::Patrol;
 
 	TWeakObjectPtr<AFR_CharacterRunner> CurrentRunner = nullptr;
 	TWeakObjectPtr<AFR_PatrolPoint> CurrentPatrolPoint = nullptr;
+	TWeakObjectPtr<AFR_HiddenActor> SuspectedHidingSpot = nullptr;
 
 	FVector LastKnownLocation = FVector::ZeroVector;
 	FVector LastChaseRequestTargetLocation = FVector::ZeroVector;
@@ -87,8 +102,10 @@ private:
 	bool bCanSeeRunner = false;
 	bool bHasLastKnownLocation = false;
 	bool bHasChaseMoveRequest = false;
+	bool bHidingSpotReached = false;
 
 	FTimerHandle AIUpdateTimerHandle;
 	FTimerHandle SearchTimerHandle;
 	FTimerHandle PatrolWaitTimerHandle;
+	FTimerHandle HidingSpotInspectTimerHandle;
 };

@@ -50,6 +50,16 @@ bool AFR_HiddenActor::CanInteract_Implementation(AFR_CharacterBase* Interactor)
 	return Runner->GetHiddenActor() == this;
 }
 
+FVector AFR_HiddenActor::GetInspectionLocation() const
+{
+	if (ForwardHideSpot)
+	{
+		return ForwardHideSpot->GetComponentLocation();
+	}
+
+	return GetActorLocation();
+}
+
 
 void AFR_HiddenActor::BeginPlay()
 {

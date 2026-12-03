@@ -14,6 +14,7 @@
 #include "Perception/AIPerceptionTypes.h"
 #include "Perception/AISenseConfig_Sight.h"
 #include "Perception/AISense_Sight.h"
+#include "World/Actor/FR_HiddenActor.h"
 
 #include "Navigation/PathFollowingComponent.h"
 
@@ -58,6 +59,7 @@ void AFR_AIHunterController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	GetWorldTimerManager().ClearTimer(AIUpdateTimerHandle);
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
 	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
+	GetWorldTimerManager().ClearTimer(HidingSpotInspectTimerHandle);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -65,14 +67,32 @@ void AFR_AIHunterController::OnMoveCompleted(FAIRequestID RequestID, const FPath
 {
 	Super::OnMoveCompleted(RequestID, Result);
 
-	if (CurrentAIState != EFR_HunterAIState::Patrol) return;
-	if (Result.IsSuccess())
+	if (CurrentAIState == EFR_HunterAIState::Patrol)
 	{
-		StartPatrolWait();
+		if (Result.IsSuccess())
+		{
+			StartPatrolWait();
+		}
+		else
+		{
+			UE_LOG(LogTemp,Warning,TEXT("Patrol movement failed or was interrupted."));
+		}
 		return;
 	}
 
-	UE_LOG(LogTemp,Warning,TEXT("Patrol movement failed or was interrupted."));
+	if (CurrentAIState == EFR_HunterAIState::InspectHidingSpot)
+	{
+		if (Result.IsSuccess())
+		{
+			bHidingSpotReached = true;
+			StartHidingSpotInspectWait();
+		}
+		else
+		{
+			bHidingSpotReached = false;
+			FinishHidingSpotInspection();
+		}
+	}
 }
 
 void AFR_AIHunterController::OnPossess(APawn* InPawn)
@@ -98,6 +118,7 @@ void AFR_AIHunterController::OnPossess(APawn* InPawn)
 
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
 	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
+	GetWorldTimerManager().ClearTimer(HidingSpotInspectTimerHandle);
 
 	EnterPatrol();
 
@@ -129,7 +150,24 @@ void AFR_AIHunterController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulu
 	// Потеря стимула другого беглеца не должна сбрасывать текущую цель.
 	if (CurrentRunner.Get() != Runner) return;
 
+	// Сохраняем прежнее состояние до сброса видимости.
+	const bool bWasRunnerVisible = bCanSeeRunner;
+	const bool bWasChasing = CurrentAIState == EFR_HunterAIState::Chase;
+
 	bCanSeeRunner = false;
+
+	AFR_HiddenActor* HiddenSpot = Cast<AFR_HiddenActor>(Runner->GetHiddenActor());
+	const bool bSawRunnerEnterHiding = bWasRunnerVisible && bWasChasing &&Runner->IsRunnerHidden() && HiddenSpot != nullptr;
+
+	if (bSawRunnerEnterHiding)
+	{
+		SuspectedHidingSpot = HiddenSpot;
+		LastKnownLocation = HiddenSpot->GetInspectionLocation();
+		bHasLastKnownLocation = true;
+
+		EnterInspectHidingSpot();
+		return;
+	}
 
 	if (CurrentAIState == EFR_HunterAIState::Chase)
 	{
@@ -144,6 +182,7 @@ void AFR_AIHunterController::UpdateAI()
 		if (CurrentAIState != EFR_HunterAIState::Inactive)
 		{
 			GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
+			GetWorldTimerManager().ClearTimer(HidingSpotInspectTimerHandle);
 			StopMovement();
 			SetAIState(EFR_HunterAIState::Inactive);
 		}
@@ -170,6 +209,10 @@ void AFR_AIHunterController::UpdateAI()
 	}
 
 	case EFR_HunterAIState::InspectHidingSpot:
+	{
+		UpdateInspectHidingSpot();
+		break;
+	}
 	case EFR_HunterAIState::Inactive:
 	default:
 	{
@@ -188,6 +231,8 @@ void AFR_AIHunterController::EnterChase()
 
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
 	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
+
+	ClearHidingSpotInspection();
 
 	if (CurrentAIState != EFR_HunterAIState::Chase)
 	{
@@ -240,8 +285,11 @@ void AFR_AIHunterController::UpdateChase()
 void AFR_AIHunterController::EnterSearch()
 {
 	bHasChaseMoveRequest = false;
+
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
 	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
+
+	ClearHidingSpotInspection();
 
 	if (!bHasLastKnownLocation)
 	{
@@ -279,6 +327,9 @@ void AFR_AIHunterController::EnterPatrol()
 {
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
 	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
+
+	ClearHidingSpotInspection();
+
 	StopMovement();
 
 	CurrentRunner = nullptr;
@@ -298,8 +349,6 @@ void AFR_AIHunterController::UpdatePatrol()
 	if (!PatrolPoint || !HunterPawn) return;
 	if (GetWorldTimerManager().IsTimerActive(PatrolWaitTimerHandle)) return;
 	if (GetMoveStatus() != EPathFollowingStatus::Idle) return;
-
-	const float DistanceToPoint = FVector::Dist2D(HunterPawn->GetActorLocation(),PatrolPoint->GetActorLocation());
 
 	MoveToCurrentPatrolPoint();
 }
@@ -370,24 +419,136 @@ void AFR_AIHunterController::AdvancePatrolPoint()
 	MoveToCurrentPatrolPoint();
 }
 
-bool AFR_AIHunterController::TryCaptureRunner()
+void AFR_AIHunterController::EnterInspectHidingSpot()
 {
 	AFR_CharacterRunner* Runner = CurrentRunner.Get();
-	APawn* HunterPawn = GetPawn();
-	if (!IsValid(Runner) ||!HunterPawn ||CurrentAIState != EFR_HunterAIState::Chase ||!bCanSeeRunner ||Runner->IsRunnerHidden() ||!IsMatchActive()) return false;
+	AFR_HiddenActor* HiddenSpot = SuspectedHidingSpot.Get();
 
-	const float Distance = HunterPawn->GetDistanceTo(Runner);
-	if (Distance > CaptureDistance) return false;
+	if (!IsValid(Runner) || !IsValid(HiddenSpot) || !Runner->IsRunnerHidden() || Runner->GetHiddenActor() != HiddenSpot)
+	{
+		EnterSearch();
+		return;
+	}
+
+	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
+	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
+	GetWorldTimerManager().ClearTimer(HidingSpotInspectTimerHandle);
+
+	bCanSeeRunner = false;
+	bHasChaseMoveRequest = false;
+	bHidingSpotReached = false;
+
+	LastKnownLocation = HiddenSpot->GetInspectionLocation();
+	bHasLastKnownLocation = true;
+
+	SetAIState(EFR_HunterAIState::InspectHidingSpot);
+
+	const EPathFollowingRequestResult::Type MoveResult = MoveToLocation(LastKnownLocation,HidingSpotAcceptanceRadius);
+
+	if (MoveResult == EPathFollowingRequestResult::AlreadyAtGoal)
+	{
+		bHidingSpotReached = true;
+		StartHidingSpotInspectWait();
+		return;
+	}
+
+	if (MoveResult == EPathFollowingRequestResult::Failed)
+	{
+		UE_LOG(LogTemp,Warning,TEXT("Failed to start hiding spot inspection."));
+		FinishHidingSpotInspection();
+	}
+}
+
+void AFR_AIHunterController::UpdateInspectHidingSpot()
+{
+	AFR_CharacterRunner* Runner = CurrentRunner.Get();
+
+	if (!IsValid(Runner) || !SuspectedHidingSpot.IsValid())
+	{
+		FinishHidingSpotInspection();
+		return;
+	}
+
+	// Беглец вышел и снова обнаружен.
+	if (bCanSeeRunner && !Runner->IsRunnerHidden())
+	{
+		EnterChase();
+	}
+}
+
+void AFR_AIHunterController::StartHidingSpotInspectWait()
+{
+	if (CurrentAIState != EFR_HunterAIState::InspectHidingSpot || !bHidingSpotReached || !SuspectedHidingSpot.IsValid()) return;
+	if (GetWorldTimerManager().IsTimerActive(HidingSpotInspectTimerHandle)) return;
+
+	const float InspectDuration = FMath::Max(0.f,HidingSpotInspectDuration);
+
+	if (InspectDuration <= KINDA_SMALL_NUMBER)
+	{
+		FinishHidingSpotInspection();
+		return;
+	}
+	GetWorldTimerManager().SetTimer(HidingSpotInspectTimerHandle,this,&AFR_AIHunterController::FinishHidingSpotInspection,InspectDuration,false);
+}
+
+void AFR_AIHunterController::FinishHidingSpotInspection()
+{
+	if (CurrentAIState != EFR_HunterAIState::InspectHidingSpot) return;
+
+	GetWorldTimerManager().ClearTimer(HidingSpotInspectTimerHandle);
+
+	// Захват возможен только после успешного подхода к укрытию.
+	if (TryCaptureHiddenRunner()) return;
+	if (SuspectedHidingSpot.IsValid())
+	{
+		LastKnownLocation = SuspectedHidingSpot->GetInspectionLocation();
+		bHasLastKnownLocation = true;
+	}
+
+	ClearHidingSpotInspection();
+	bCanSeeRunner = false;
+	EnterSearch();
+}
+
+bool AFR_AIHunterController::TryCaptureHiddenRunner()
+{
+	AFR_CharacterRunner* Runner = CurrentRunner.Get();
+	AFR_HiddenActor* HiddenSpot = SuspectedHidingSpot.Get();
+	APawn* HunterPawn = GetPawn();
+
+	if (!IsValid(Runner) || !IsValid(HiddenSpot) ||
+		!HunterPawn || CurrentAIState != EFR_HunterAIState::InspectHidingSpot ||
+		!bHidingSpotReached || !Runner->IsRunnerHidden() ||
+		Runner->GetHiddenActor() != HiddenSpot || !IsMatchActive())
+	{
+		return false;
+	}
+
+	const float DistanceToInspectionPoint = FVector::Dist2D(HunterPawn->GetActorLocation(),HiddenSpot->GetInspectionLocation());
+
+	// Дополнительная защита от дистанционного захвата.
+	const float MaxCaptureDistance = HidingSpotAcceptanceRadius + CaptureDistance;
+	if (DistanceToInspectionPoint > MaxCaptureDistance) return false;
+
+	return CaptureCurrentRunner();
+}
+
+bool AFR_AIHunterController::CaptureCurrentRunner()
+{
+	if (!CurrentRunner.IsValid() || !IsMatchActive()) return false;
 	
 	UWorld* World = GetWorld();
 	if (!World) return false;
 
-	AFR_LevelGameMode* FRGameMode =World->GetAuthGameMode<AFR_LevelGameMode>();
+	AFR_LevelGameMode* FRGameMode = World->GetAuthGameMode<AFR_LevelGameMode>();
 	if (!FRGameMode) return false;
 
 	bHasChaseMoveRequest = false;
 
+	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
 	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
+
+	ClearHidingSpotInspection();
 
 	StopMovement();
 	SetAIState(EFR_HunterAIState::Inactive);
@@ -395,6 +556,26 @@ bool AFR_AIHunterController::TryCaptureRunner()
 	FRGameMode->RequestLose();
 
 	return true;
+}
+
+void AFR_AIHunterController::ClearHidingSpotInspection()
+{
+	GetWorldTimerManager().ClearTimer(HidingSpotInspectTimerHandle);
+	SuspectedHidingSpot = nullptr;
+	bHidingSpotReached = false;
+}
+
+bool AFR_AIHunterController::TryCaptureRunner()
+{
+	AFR_CharacterRunner* Runner = CurrentRunner.Get();
+	APawn* HunterPawn = GetPawn();
+
+	if (!IsValid(Runner) || !HunterPawn || CurrentAIState != EFR_HunterAIState::Chase || !bCanSeeRunner || Runner->IsRunnerHidden() || !IsMatchActive()) return false;
+
+	const float Distance = HunterPawn->GetDistanceTo(Runner);
+	if (Distance > CaptureDistance) return false;
+
+	return CaptureCurrentRunner();
 }
 
 bool AFR_AIHunterController::IsMatchActive() const
