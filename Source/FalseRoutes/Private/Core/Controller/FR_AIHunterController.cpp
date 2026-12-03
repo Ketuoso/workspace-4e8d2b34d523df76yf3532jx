@@ -15,6 +15,7 @@
 #include "Perception/AISenseConfig_Sight.h"
 #include "Perception/AISense_Sight.h"
 #include "World/Actor/FR_HiddenActor.h"
+#include "NavigationSystem.h"
 
 #include "Navigation/PathFollowingComponent.h"
 
@@ -82,6 +83,15 @@ void AFR_AIHunterController::OnMoveCompleted(FAIRequestID RequestID, const FPath
 
 	if (CurrentAIState == EFR_HunterAIState::InspectHidingSpot)
 	{
+		// Игнорируем завершение старого Chase/Patrol/Search-движения.
+		if (!bInspectMoveRequestActive || RequestID != InspectMoveRequestID)
+		{
+			UE_LOG(LogTemp,Verbose,TEXT("Ignored unrelated movement completion during inspection."));
+			return;
+		}
+
+		bInspectMoveRequestActive = false;
+
 		if (Result.IsSuccess())
 		{
 			bHidingSpotReached = true;
@@ -90,6 +100,7 @@ void AFR_AIHunterController::OnMoveCompleted(FAIRequestID RequestID, const FPath
 		else
 		{
 			bHidingSpotReached = false;
+			UE_LOG(LogTemp,Warning,TEXT("Inspection movement failed."));
 			FinishHidingSpotInspection();
 		}
 	}
@@ -430,6 +441,9 @@ void AFR_AIHunterController::EnterInspectHidingSpot()
 		return;
 	}
 
+	UWorld* World = GetWorld();
+	if (!World) return;
+
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
 	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
 	GetWorldTimerManager().ClearTimer(HidingSpotInspectTimerHandle);
@@ -438,12 +452,48 @@ void AFR_AIHunterController::EnterInspectHidingSpot()
 	bHasChaseMoveRequest = false;
 	bHidingSpotReached = false;
 
-	LastKnownLocation = HiddenSpot->GetInspectionLocation();
+	const FVector InspectionLocation = HiddenSpot->GetInspectionLocation();
+	UNavigationSystemV1* NavigationSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+
+	if (!NavigationSystem)
+	{
+		UE_LOG(LogTemp,Warning,TEXT("Cannot inspect hiding spot: NavigationSystem is missing."));
+		LastKnownLocation = InspectionLocation;
+		bHasLastKnownLocation = true;
+		EnterSearch();
+		return;
+	}
+
+	FNavLocation ProjectedInspectionLocation;
+	const bool bProjected =NavigationSystem->ProjectPointToNavigation(InspectionLocation,ProjectedInspectionLocation,FVector(300.f, 300.f, 500.f));
+
+	UE_LOG(LogTemp,Display,TEXT("Inspect spot: %s | Original=%s | Projected=%s | Success=%d"),*HiddenSpot->GetName(),*InspectionLocation.ToString(),*ProjectedInspectionLocation.Location.ToString(),bProjected ? 1 : 0);
+	if (!bProjected)
+	{
+		UE_LOG(LogTemp,Warning,TEXT("Inspection point is too far from NavMesh: %s"),*HiddenSpot->GetName());
+		LastKnownLocation = InspectionLocation;
+		bHasLastKnownLocation = true;
+		EnterSearch();
+		return;
+	}
+
+	LastKnownLocation = ProjectedInspectionLocation.Location;
 	bHasLastKnownLocation = true;
 
 	SetAIState(EFR_HunterAIState::InspectHidingSpot);
 
-	const EPathFollowingRequestResult::Type MoveResult = MoveToLocation(LastKnownLocation,HidingSpotAcceptanceRadius);
+	bInspectMoveRequestActive = false;
+
+	const EPathFollowingRequestResult::Type MoveResult = MoveToLocation(LastKnownLocation, HidingSpotAcceptanceRadius);
+
+	UE_LOG(LogTemp,Display,TEXT("Inspect MoveToLocation result: %d | Destination=%s"),static_cast<int32>(MoveResult),*LastKnownLocation.ToString());
+
+	if (MoveResult == EPathFollowingRequestResult::RequestSuccessful)
+	{
+		InspectMoveRequestID = GetCurrentMoveRequestID();
+		bInspectMoveRequestActive = true;
+		return;
+	}
 
 	if (MoveResult == EPathFollowingRequestResult::AlreadyAtGoal)
 	{
@@ -463,16 +513,26 @@ void AFR_AIHunterController::UpdateInspectHidingSpot()
 {
 	AFR_CharacterRunner* Runner = CurrentRunner.Get();
 
-	if (!IsValid(Runner) || !SuspectedHidingSpot.IsValid())
+	if (!IsValid(Runner) ||!SuspectedHidingSpot.IsValid())
 	{
 		FinishHidingSpotInspection();
 		return;
 	}
 
-	// Беглец вышел и снова обнаружен.
 	if (bCanSeeRunner && !Runner->IsRunnerHidden())
 	{
 		EnterChase();
+		return;
+	}
+
+	// Если движение уже завершено, но его callback не относится
+	// к сохранённому RequestID, не оставляем состояние зависшим.
+	const bool bMovementStopped =bInspectMoveRequestActive &&GetMoveStatus() == EPathFollowingStatus::Idle &&!bHidingSpotReached &&!GetWorldTimerManager().IsTimerActive(HidingSpotInspectTimerHandle);
+
+	if (bMovementStopped)
+	{
+		bInspectMoveRequestActive = false;
+		FinishHidingSpotInspection();
 	}
 }
 
@@ -563,6 +623,7 @@ void AFR_AIHunterController::ClearHidingSpotInspection()
 	GetWorldTimerManager().ClearTimer(HidingSpotInspectTimerHandle);
 	SuspectedHidingSpot = nullptr;
 	bHidingSpotReached = false;
+	bInspectMoveRequestActive = false;
 }
 
 bool AFR_AIHunterController::TryCaptureRunner()

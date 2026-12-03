@@ -103,6 +103,8 @@ private:
 	bool bHasLastKnownLocation = false;
 	bool bHasChaseMoveRequest = false;
 	bool bHidingSpotReached = false;
+	FAIRequestID InspectMoveRequestID;
+	bool bInspectMoveRequestActive = false;
 
 	FTimerHandle AIUpdateTimerHandle;
 	FTimerHandle SearchTimerHandle;
