@@ -8,6 +8,7 @@
 #include "FR_Generator.generated.h"
 
 class UFR_ObjectiveSourceComponent;
+class UFR_NoiseEmitterComponent;
 
 UENUM()
 enum class EFR_GeneratorState : uint8
@@ -47,6 +48,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Repair", meta = (ClampMin = "0.0")) float RepairDuration = 1.f;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Repair") EFR_GeneratorState GeneratorState = EFR_GeneratorState::Offline;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Objectives") TObjectPtr<UFR_ObjectiveSourceComponent> ObjectiveSource;
+	
+	UPROPERTY(VisibleAnywhere, Category = "Noise") TObjectPtr<UFR_NoiseEmitterComponent> NoiseEmitter;
+	UPROPERTY(EditDefaultsOnly, Category = "Noise") float RepairNoiseRadius = 1100.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Noise") float RepairNoiseInterval = 1.f;
 
 private:
 

@@ -16,6 +16,9 @@
 #include "Perception/AISense_Sight.h"
 #include "World/Actor/FR_HiddenActor.h"
 #include "NavigationSystem.h"
+#include "Perception/AISense.h"
+#include "Perception/AISenseConfig_Hearing.h"
+#include "Perception/AISense_Hearing.h"
 
 #include "Navigation/PathFollowingComponent.h"
 
@@ -35,7 +38,17 @@ AFR_AIHunterController::AFR_AIHunterController()
 	SightConfig->DetectionByAffiliation.bDetectNeutrals = true;
 	SightConfig->DetectionByAffiliation.bDetectFriendlies = true;
 
+	HearingConfig = CreateDefaultSubobject<UAISenseConfig_Hearing>(TEXT("HearingConfig"));
+
+	HearingConfig->HearingRange = 1800.f;
+
+	HearingConfig->DetectionByAffiliation.bDetectEnemies = true;
+	HearingConfig->DetectionByAffiliation.bDetectNeutrals = true;
+	HearingConfig->DetectionByAffiliation.bDetectFriendlies = true;
+
 	AI_Perception->ConfigureSense(*SightConfig);
+	AI_Perception->ConfigureSense(*HearingConfig);
+
 	AI_Perception->SetDominantSense(SightConfig->GetSenseImplementation());
 	SetPerceptionComponent(*AI_Perception);
 }
@@ -61,6 +74,8 @@ void AFR_AIHunterController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
 	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
 	GetWorldTimerManager().ClearTimer(HidingSpotInspectTimerHandle);
+	ClearNoiseInvestigation();
+
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -104,6 +119,22 @@ void AFR_AIHunterController::OnMoveCompleted(FAIRequestID RequestID, const FPath
 			FinishHidingSpotInspection();
 		}
 	}
+
+	if (CurrentAIState == EFR_HunterAIState::InvestigateNoise)
+	{
+		if (!bNoiseMoveRequestActive || RequestID != NoiseMoveRequestID) return;
+
+		bNoiseMoveRequestActive = false;
+
+		if (Result.IsSuccess())
+		{
+			StartNoiseInvestigationWait();
+		}
+		else
+		{
+			FinishNoiseInvestigation();
+		}
+	}
 }
 
 void AFR_AIHunterController::OnPossess(APawn* InPawn)
@@ -137,6 +168,24 @@ void AFR_AIHunterController::OnPossess(APawn* InPawn)
 }
 
 void AFR_AIHunterController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus Stimulus)
+{
+	if (!Actor || !IsMatchActive()) return;
+	const FAISenseID SightSenseID = UAISense::GetSenseID(UAISense_Sight::StaticClass());
+	const FAISenseID HearingSenseID = UAISense::GetSenseID(UAISense_Hearing::StaticClass());
+
+	if (Stimulus.Type == SightSenseID)
+	{
+		HandleSightStimulus(Actor, Stimulus);
+		return;
+	}
+
+	if (Stimulus.Type == HearingSenseID)
+	{
+		HandleHearingStimulus(Actor, Stimulus);
+	}
+}
+
+void AFR_AIHunterController::HandleSightStimulus(AActor* Actor, FAIStimulus Stimulus)
 {
 	if (!IsMatchActive()) return;
 
@@ -186,6 +235,24 @@ void AFR_AIHunterController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulu
 	}
 }
 
+
+void AFR_AIHunterController::HandleHearingStimulus(AActor* Actor, FAIStimulus Stimulus)
+{
+	if (!Stimulus.WasSuccessfullySensed()) return;
+
+	// Hunter не реагирует на собственный шум.
+	if (Actor && Actor == GetPawn()) return;
+
+	// Зрительная погоня и осмотр укрытия имеют приоритет.
+	if (CurrentAIState == EFR_HunterAIState::Chase || CurrentAIState == EFR_HunterAIState::InspectHidingSpot || CurrentAIState == EFR_HunterAIState::Inactive) return;
+
+	// После прибытия к месту шума новые события не сбрасывают осмотр.
+	if (CurrentAIState ==EFR_HunterAIState::InvestigateNoise &&GetWorldTimerManager().IsTimerActive(NoiseInvestigationTimerHandle)) return;
+
+	// По слуху не назначаем CurrentRunner и не меняем bCanSeeRunner.
+	EnterNoiseInvestigation(Stimulus.StimulusLocation);
+}
+
 void AFR_AIHunterController::UpdateAI()
 {
 	if (!IsMatchActive())
@@ -224,6 +291,11 @@ void AFR_AIHunterController::UpdateAI()
 		UpdateInspectHidingSpot();
 		break;
 	}
+	case EFR_HunterAIState::InvestigateNoise:
+	{
+		UpdateNoiseInvestigation();
+		break;
+	}
 	case EFR_HunterAIState::Inactive:
 	default:
 	{
@@ -242,7 +314,7 @@ void AFR_AIHunterController::EnterChase()
 
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
 	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
-
+	ClearNoiseInvestigation();
 	ClearHidingSpotInspection();
 
 	if (CurrentAIState != EFR_HunterAIState::Chase)
@@ -299,7 +371,7 @@ void AFR_AIHunterController::EnterSearch()
 
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
 	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
-
+	ClearNoiseInvestigation();
 	ClearHidingSpotInspection();
 
 	if (!bHasLastKnownLocation)
@@ -338,7 +410,7 @@ void AFR_AIHunterController::EnterPatrol()
 {
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
 	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
-
+	ClearNoiseInvestigation();
 	ClearHidingSpotInspection();
 
 	StopMovement();
@@ -447,6 +519,8 @@ void AFR_AIHunterController::EnterInspectHidingSpot()
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
 	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
 	GetWorldTimerManager().ClearTimer(HidingSpotInspectTimerHandle);
+
+	ClearNoiseInvestigation();
 
 	bCanSeeRunner = false;
 	bHasChaseMoveRequest = false;
@@ -607,7 +681,7 @@ bool AFR_AIHunterController::CaptureCurrentRunner()
 
 	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
 	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
-
+	ClearNoiseInvestigation();
 	ClearHidingSpotInspection();
 
 	StopMovement();
@@ -624,6 +698,89 @@ void AFR_AIHunterController::ClearHidingSpotInspection()
 	SuspectedHidingSpot = nullptr;
 	bHidingSpotReached = false;
 	bInspectMoveRequestActive = false;
+}
+
+void AFR_AIHunterController::EnterNoiseInvestigation(FVector NoiseLocation)
+{
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	UNavigationSystemV1* NavigationSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+
+	if (!NavigationSystem) return;
+	FNavLocation ProjectedNoiseLocation;
+
+	const bool bProjected = NavigationSystem->ProjectPointToNavigation(NoiseLocation,ProjectedNoiseLocation,FVector(400.f, 400.f, 500.f));
+
+	if (!bProjected)
+	{
+		UE_LOG(LogTemp,Warning,TEXT("Noise location is too far from NavMesh: %s"),*NoiseLocation.ToString());
+		return;
+	}
+
+	GetWorldTimerManager().ClearTimer(SearchTimerHandle);
+	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
+	ClearNoiseInvestigation();
+
+	InvestigatedNoiseLocation = ProjectedNoiseLocation.Location;
+	SetAIState(EFR_HunterAIState::InvestigateNoise);
+
+	const EPathFollowingRequestResult::Type MoveResult =MoveToLocation(InvestigatedNoiseLocation,NoiseAcceptanceRadius);
+	UE_LOG(LogTemp,Display,TEXT("Noise investigation: %s | MoveResult=%d"),*InvestigatedNoiseLocation.ToString(),static_cast<int32>(MoveResult));
+
+	if (MoveResult == EPathFollowingRequestResult::RequestSuccessful)
+	{
+		NoiseMoveRequestID = GetCurrentMoveRequestID();
+		bNoiseMoveRequestActive = true;
+		return;
+	}
+
+	if (MoveResult == EPathFollowingRequestResult::AlreadyAtGoal)
+	{
+		StartNoiseInvestigationWait();
+		return;
+	}
+
+	FinishNoiseInvestigation();
+}
+
+void AFR_AIHunterController::UpdateNoiseInvestigation()
+{
+	const bool bMovementStopped =bNoiseMoveRequestActive &&GetMoveStatus() == EPathFollowingStatus::Idle &&!GetWorldTimerManager().IsTimerActive(NoiseInvestigationTimerHandle);
+	if (bMovementStopped)
+	{
+		bNoiseMoveRequestActive = false;
+		FinishNoiseInvestigation();
+	}
+}
+
+void AFR_AIHunterController::StartNoiseInvestigationWait()
+{
+	if (CurrentAIState != EFR_HunterAIState::InvestigateNoise) return;
+	if (GetWorldTimerManager().IsTimerActive(NoiseInvestigationTimerHandle)) return;
+
+	const float WaitDuration = FMath::Max(0.f,NoiseInvestigationDuration);
+
+	if (WaitDuration <= KINDA_SMALL_NUMBER)
+	{
+		FinishNoiseInvestigation();
+		return;
+	}
+
+	GetWorldTimerManager().SetTimer(NoiseInvestigationTimerHandle,this,&AFR_AIHunterController::FinishNoiseInvestigation,WaitDuration,false);
+}
+
+void AFR_AIHunterController::FinishNoiseInvestigation()
+{
+	if (CurrentAIState != EFR_HunterAIState::InvestigateNoise) return;
+	ClearNoiseInvestigation();
+	EnterPatrol();
+}
+
+void AFR_AIHunterController::ClearNoiseInvestigation()
+{
+	GetWorldTimerManager().ClearTimer(NoiseInvestigationTimerHandle);
+	bNoiseMoveRequestActive = false;
 }
 
 bool AFR_AIHunterController::TryCaptureRunner()

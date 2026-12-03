@@ -8,6 +8,7 @@
 
 class UAIPerceptionComponent;
 class UAISenseConfig_Sight;
+class UAISenseConfig_Hearing;
 class AFR_CharacterRunner;
 class AFR_PatrolPoint;
 class AFR_HiddenActor;
@@ -21,6 +22,7 @@ enum class EFR_HunterAIState : uint8
 	Chase,
 	Search,
 	InspectHidingSpot,
+	InvestigateNoise,
 	Inactive
 };
 
@@ -44,7 +46,11 @@ protected:
 
 private:
 
-	UFUNCTION() void OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus Stimulus);
+
+	UFUNCTION() void OnTargetPerceptionUpdated(AActor* Actor,FAIStimulus Stimulus);
+
+	void HandleSightStimulus(AActor* Actor, FAIStimulus Stimulus);
+	void HandleHearingStimulus(AActor* Actor,FAIStimulus Stimulus);
 
 	void UpdateAI();
 	void EnterChase();
@@ -71,6 +77,12 @@ private:
 
 	void ClearHidingSpotInspection();
 
+	void EnterNoiseInvestigation(FVector NoiseLocation);
+	void UpdateNoiseInvestigation();
+	void StartNoiseInvestigationWait();
+	void FinishNoiseInvestigation();
+	void ClearNoiseInvestigation();
+
 	bool TryCaptureRunner();
 	bool IsMatchActive() const;
 
@@ -78,6 +90,7 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "AI|Perception") TObjectPtr<UAIPerceptionComponent> AI_Perception;
 	UPROPERTY() TObjectPtr<UAISenseConfig_Sight> SightConfig;
+	UPROPERTY() TObjectPtr<UAISenseConfig_Hearing> HearingConfig;
 
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Update", meta = (ClampMin = "0.05")) float AIUpdateInterval = 0.2f;
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Chase") float CaptureDistance = 120.f;
@@ -89,6 +102,11 @@ private:
 	
 	UPROPERTY(EditDefaultsOnly, Category = "AI|HidingSpot") float HidingSpotAcceptanceRadius = 80.f;
 	UPROPERTY(EditDefaultsOnly, Category = "AI|HidingSpot") float HidingSpotInspectDuration = 1.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "AI|Noise") float NoiseAcceptanceRadius = 100.f;
+	UPROPERTY(EditDefaultsOnly, Category = "AI|Noise") float NoiseInvestigationDuration = 2.f;
+
+	FVector InvestigatedNoiseLocation = FVector::ZeroVector;
 
 	UPROPERTY(VisibleAnywhere, Category = "AI|Debug") EFR_HunterAIState CurrentAIState = EFR_HunterAIState::Patrol;
 
@@ -103,11 +121,16 @@ private:
 	bool bHasLastKnownLocation = false;
 	bool bHasChaseMoveRequest = false;
 	bool bHidingSpotReached = false;
+
 	FAIRequestID InspectMoveRequestID;
+	FAIRequestID NoiseMoveRequestID;
+
+	bool bNoiseMoveRequestActive = false;
 	bool bInspectMoveRequestActive = false;
 
 	FTimerHandle AIUpdateTimerHandle;
 	FTimerHandle SearchTimerHandle;
 	FTimerHandle PatrolWaitTimerHandle;
 	FTimerHandle HidingSpotInspectTimerHandle;
+	FTimerHandle NoiseInvestigationTimerHandle;
 };

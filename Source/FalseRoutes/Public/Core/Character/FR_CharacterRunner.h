@@ -9,6 +9,7 @@
 
 class AFR_HiddenActor;
 class UAIPerceptionStimuliSourceComponent;
+class UFR_NoiseEmitterComponent;
 /**
  * 
  */
@@ -33,10 +34,17 @@ public:
 
 protected:
 
+	virtual void Tick(float DeltaTime) override;
+
+	UPROPERTY(VisibleAnywhere, Category = "Noise") TObjectPtr<UFR_NoiseEmitterComponent> NoiseEmitter;
+	UPROPERTY(EditDefaultsOnly, Category = "Noise") float SprintNoiseRadius = 900.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Noise") float SprintNoiseInterval = 0.45f;
+
 	UPROPERTY(VisibleAnywhere, Category = "AI|Perception") TObjectPtr<UAIPerceptionStimuliSourceComponent> PerceptionStimuliSource;
 
 private:
 
 	AActor* CurrentHiddenSpot;
 	bool bHidden = false;
+	bool bSprintNoiseActive = false;
 };

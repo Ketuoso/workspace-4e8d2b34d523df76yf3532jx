@@ -8,6 +8,8 @@
 #include "World/Actor/FR_HiddenActor.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Core/Character/FR_CharacterHunter.h"
+#include "Core/Components/FR_NoiseEmitterComponent.h"
+#include "Perception/AISense_Hearing.h"
 
 #include "Perception/AIPerceptionStimuliSourceComponent.h"
 #include "Perception/AISense_Sight.h"
@@ -17,11 +19,14 @@ AFR_CharacterRunner::AFR_CharacterRunner()
 	PerceptionStimuliSource =CreateDefaultSubobject<UAIPerceptionStimuliSourceComponent>(TEXT("PerceptionStimuliSource"));
 	PerceptionStimuliSource->bAutoRegister = true;
 	PerceptionStimuliSource->RegisterForSense(UAISense_Sight::StaticClass());
+
+	PerceptionStimuliSource->RegisterForSense(UAISense_Hearing::StaticClass());
+	NoiseEmitter = CreateDefaultSubobject<UFR_NoiseEmitterComponent>(TEXT("NoiseEmitter"));
 }
 
 bool AFR_CharacterRunner::CanFollowCursor() const
 {
-	return Super::CanFollowCursor() && !bHidden;
+	return Super::CanFollowCursor();
 }
 
 bool AFR_CharacterRunner::IsPerceivableByOthers() const
@@ -39,14 +44,20 @@ void AFR_CharacterRunner::EnterHiding(AFR_HiddenActor* HiddenSpot, FVector HideP
 	AFR_GameState* FRGameState = World->GetGameState<AFR_GameState>();
 	if (!FRGameState) return;
 
-	const EFR_MatchPhase CurrentPhase =
-		FRGameState->GetMatchPhase();
+	const EFR_MatchPhase CurrentPhase = FRGameState->GetMatchPhase();
 
 	const bool bMatchActive = CurrentPhase == EFR_MatchPhase::Playing || CurrentPhase == EFR_MatchPhase::EscapeAvailable;
 
 	if (!bMatchActive) return;
 
 	bHidden = true;
+	bSprintNoiseActive = false;
+
+	if (NoiseEmitter)
+	{
+		NoiseEmitter->StopLoopingNoise();
+	}
+
 	CurrentHiddenSpot = HiddenSpot;
 
 	GetCharacterMovement()->StopMovementImmediately();
@@ -55,7 +66,7 @@ void AFR_CharacterRunner::EnterHiding(AFR_HiddenActor* HiddenSpot, FVector HideP
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	SetActorLocation(HidePointLocation);
-	SetActorRotation(CurrentHiddenSpot->GetActorRotation());
+	SetActorRotation(HiddenSpot->GetForwardRotation());
 
 	SetMovementState(EFR_MovementState::Walking);
 	GetMesh()->SetVisibility(false);
@@ -102,5 +113,33 @@ void AFR_CharacterRunner::ExitHiding(FVector ExitPointLocation)
 	if (PerceptionStimuliSource)
 	{
 		PerceptionStimuliSource->RegisterForSense(UAISense_Sight::StaticClass());
+	}
+}
+
+void AFR_CharacterRunner::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	// В сетевой игре событие должен создавать только сервер.
+	if (!HasAuthority() || !NoiseEmitter) return;
+
+	const bool bIsSprinting = GetMovementState() == EFR_MovementState::Sprinting;
+	const bool bIsMoving = GetVelocity().Size2D() > 25.f;
+	const bool bShouldEmitNoise = bIsSprinting && bIsMoving && !IsRunnerHidden();
+
+	if (bShouldEmitNoise)
+	{
+		if (!bSprintNoiseActive)
+		{
+			bSprintNoiseActive = true;
+			NoiseEmitter->StartLoopingNoise(SprintNoiseRadius,SprintNoiseInterval,FName(TEXT("Runner.Footstep")));
+		}
+		return;
+	}
+
+	if (bSprintNoiseActive)
+	{
+		bSprintNoiseActive = false;
+		NoiseEmitter->StopLoopingNoise();
 	}
 }

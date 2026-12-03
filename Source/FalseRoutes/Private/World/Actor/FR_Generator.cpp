@@ -9,12 +9,14 @@
 #include "Core/Components/FR_ObjectiveComponent.h"
 #include "Core/Components/FR_ObjectiveSourceComponent.h"
 #include "Core/Data/FR_ObjectiveIds.h"
+#include "Core/Components/FR_NoiseEmitterComponent.h"
 
 AFR_Generator::AFR_Generator()
 {
 
 	PrimaryActorTick.bCanEverTick = false;
 	ObjectiveSource = CreateDefaultSubobject<UFR_ObjectiveSourceComponent>(TEXT("ObjectiveSource"));
+	NoiseEmitter = CreateDefaultSubobject<UFR_NoiseEmitterComponent>(TEXT("NoiseEmitter"));
 }
 
 void AFR_Generator::Interact_Implementation(AFR_CharacterBase* Interactor)
@@ -182,6 +184,11 @@ void AFR_Generator::StartRepair(AFR_CharacterBase* Interactor)
 	GeneratorState = EFR_GeneratorState::Repairing;
 	RepairInstigator = Interactor;
 
+	if (NoiseEmitter)
+	{
+		NoiseEmitter->StartLoopingNoise(RepairNoiseRadius,RepairNoiseInterval,FName(TEXT("Generator.Repair")));
+	}
+
 	if (RepairDuration > 0.f)
 	{
 		GetWorldTimerManager().SetTimer(RepairTimerHandle,this,&AFR_Generator::CompletedRepair,RepairDuration,false);
@@ -194,6 +201,11 @@ void AFR_Generator::StartRepair(AFR_CharacterBase* Interactor)
 
 void AFR_Generator::CompletedRepair()
 {
+	if (NoiseEmitter)
+	{
+		NoiseEmitter->StopLoopingNoise();
+	}
+
 	GetWorldTimerManager().ClearTimer(RepairTimerHandle);
 
 	if (GeneratorState != EFR_GeneratorState::Repairing) return;
@@ -262,6 +274,10 @@ void AFR_Generator::CompletedRepair()
 
 void AFR_Generator::CanceledRepair()
 {
+	if (NoiseEmitter)
+	{
+		NoiseEmitter->StopLoopingNoise();
+	}
 	if (GeneratorState == EFR_GeneratorState::Repairing)
 	{
 		GetWorldTimerManager().ClearTimer(RepairTimerHandle);

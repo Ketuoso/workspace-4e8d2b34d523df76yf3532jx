@@ -39,6 +39,8 @@ public:
 
 	void Sprint(bool bIsSprint);
 	void MovementStateCrouch(bool bIsCrounch);
+	
+	EFR_MovementState GetMovementState() const{ return CurrentMovementState; }
 
 	void SetMovementState(EFR_MovementState NewState);
 

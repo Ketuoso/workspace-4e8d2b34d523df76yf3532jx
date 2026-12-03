@@ -23,6 +23,7 @@ public:
 	virtual void Interact_Implementation(AFR_CharacterBase* Interactor) override;
 	virtual bool CanInteract_Implementation(AFR_CharacterBase* Interactor) override;
 	FVector GetInspectionLocation() const;
+	FRotator GetForwardRotation() const;
 
 protected:
 

@@ -60,6 +60,11 @@ FVector AFR_HiddenActor::GetInspectionLocation() const
 	return GetActorLocation();
 }
 
+FRotator AFR_HiddenActor::GetForwardRotation() const
+{
+	return ForwardHideSpot->GetComponentRotation();
+}
+
 
 void AFR_HiddenActor::BeginPlay()
 {
