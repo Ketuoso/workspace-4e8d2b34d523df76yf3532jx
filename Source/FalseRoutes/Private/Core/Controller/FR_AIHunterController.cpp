@@ -32,7 +32,7 @@ AFR_AIHunterController::AFR_AIHunterController()
 
 	SightConfig->SightRadius = 1400.f;
 	SightConfig->LoseSightRadius = 1550.f;
-	SightConfig->PeripheralVisionAngleDegrees = 100.f;
+	SightConfig->PeripheralVisionAngleDegrees = 60.f;
 
 	SightConfig->DetectionByAffiliation.bDetectEnemies = true;
 	SightConfig->DetectionByAffiliation.bDetectNeutrals = true;
@@ -243,7 +243,7 @@ void AFR_AIHunterController::HandleHearingStimulus(AActor* Actor, FAIStimulus St
 	// Hunter не реагирует на собственный шум.
 	if (Actor && Actor == GetPawn()) return;
 
-	// Зрительная погоня и осмотр укрытия имеют приоритет.
+	// Зрительная погоня и осмотр укрытия имеют приоритет.d
 	if (CurrentAIState == EFR_HunterAIState::Chase || CurrentAIState == EFR_HunterAIState::InspectHidingSpot || CurrentAIState == EFR_HunterAIState::Inactive) return;
 
 	UWorld* World = GetWorld();
