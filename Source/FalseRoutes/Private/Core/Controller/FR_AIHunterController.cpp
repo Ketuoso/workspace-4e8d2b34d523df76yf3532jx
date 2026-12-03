@@ -61,6 +61,20 @@ void AFR_AIHunterController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+void AFR_AIHunterController::OnMoveCompleted(FAIRequestID RequestID, const FPathFollowingResult& Result)
+{
+	Super::OnMoveCompleted(RequestID, Result);
+
+	if (CurrentAIState != EFR_HunterAIState::Patrol) return;
+	if (Result.IsSuccess())
+	{
+		StartPatrolWait();
+		return;
+	}
+
+	UE_LOG(LogTemp,Warning,TEXT("Patrol movement failed or was interrupted."));
+}
+
 void AFR_AIHunterController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
@@ -287,13 +301,7 @@ void AFR_AIHunterController::UpdatePatrol()
 
 	const float DistanceToPoint = FVector::Dist2D(HunterPawn->GetActorLocation(),PatrolPoint->GetActorLocation());
 
-	if (DistanceToPoint > PatrolAcceptanceRadius)
-	{
-		MoveToCurrentPatrolPoint();
-		return;
-	}
-
-	StartPatrolWait();
+	MoveToCurrentPatrolPoint();
 }
 
 void AFR_AIHunterController::MoveToCurrentPatrolPoint()
@@ -308,8 +316,18 @@ void AFR_AIHunterController::MoveToCurrentPatrolPoint()
 		return;
 	}
 
-	GetWorldTimerManager().ClearTimer(PatrolWaitTimerHandle);
-	MoveToActor(PatrolPoint,PatrolAcceptanceRadius);
+	const EPathFollowingRequestResult::Type MoveResult = MoveToActor(PatrolPoint, PatrolAcceptanceRadius);
+
+	if (MoveResult == EPathFollowingRequestResult::AlreadyAtGoal)
+	{
+		StartPatrolWait();
+		return;
+	}
+
+	if (MoveResult == EPathFollowingRequestResult::Failed)
+	{
+		UE_LOG(LogTemp,Warning,TEXT("Failed to move to patrol point: %s"),*PatrolPoint->GetName());
+	}
 }
 
 void AFR_AIHunterController::StartPatrolWait()

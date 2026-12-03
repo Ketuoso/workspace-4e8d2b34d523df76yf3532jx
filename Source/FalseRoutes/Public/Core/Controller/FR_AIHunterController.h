@@ -38,6 +38,7 @@ protected:
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void OnMoveCompleted(FAIRequestID RequestID,const FPathFollowingResult& Result) override;
 	virtual void OnPossess(APawn* InPawn) override;
 
 private:
@@ -69,8 +70,8 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Update", meta = (ClampMin = "0.05")) float AIUpdateInterval = 0.2f;
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Chase") float CaptureDistance = 120.f;
-	UPROPERTY(EditDefaultsOnly, Category = "AI|Chase") float ChaseAcceptanceRadius = 90.f;
-	UPROPERTY(EditDefaultsOnly, Category = "AI|Chase") float ChaseRepathDistance = 100.f;
+	UPROPERTY(EditDefaultsOnly, Category = "AI|Chase") float ChaseAcceptanceRadius = 80.f;
+	UPROPERTY(EditDefaultsOnly, Category = "AI|Chase") float ChaseRepathDistance = 80.f;
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Search") float SearchAcceptanceRadius = 80.f;
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Search") float SearchDuration = 2.f;
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Patrol") float PatrolAcceptanceRadius = 80.f;
