@@ -105,6 +105,10 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Noise") float NoiseAcceptanceRadius = 100.f;
 	UPROPERTY(EditDefaultsOnly, Category = "AI|Noise") float NoiseInvestigationDuration = 2.f;
+	UPROPERTY(EditDefaultsOnly, Category = "AI|Noise") float NoiseRepathDistance = 500.f;
+	UPROPERTY(EditDefaultsOnly,Category = "AI|Noise",meta = (ClampMin = "0.0")) float NoiseRepathInterval = 1.f;
+
+	double LastNoiseInvestigationTime = -1000.0;
 
 	FVector InvestigatedNoiseLocation = FVector::ZeroVector;
 

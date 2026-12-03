@@ -246,10 +246,25 @@ void AFR_AIHunterController::HandleHearingStimulus(AActor* Actor, FAIStimulus St
 	// Зрительная погоня и осмотр укрытия имеют приоритет.
 	if (CurrentAIState == EFR_HunterAIState::Chase || CurrentAIState == EFR_HunterAIState::InspectHidingSpot || CurrentAIState == EFR_HunterAIState::Inactive) return;
 
-	// После прибытия к месту шума новые события не сбрасывают осмотр.
-	if (CurrentAIState ==EFR_HunterAIState::InvestigateNoise &&GetWorldTimerManager().IsTimerActive(NoiseInvestigationTimerHandle)) return;
+	UWorld* World = GetWorld();
+	if (!World) return;
 
-	// По слуху не назначаем CurrentRunner и не меняем bCanSeeRunner.
+	UE_LOG(LogTemp,Display,TEXT("Hearing stimulus: Actor=%s | Tag=%s | Location=%s"),*GetNameSafe(Actor),*Stimulus.Tag.ToString(),*Stimulus.StimulusLocation.ToString());
+
+	if (CurrentAIState == EFR_HunterAIState::InvestigateNoise)
+	{
+		// Во время осмотра места шума новые события игнорируем.
+		if (GetWorldTimerManager().IsTimerActive(NoiseInvestigationTimerHandle)) return;
+		const bool bSameNoiseArea =FVector::DistSquared2D(InvestigatedNoiseLocation,Stimulus.StimulusLocation) <= FMath::Square(NoiseRepathDistance);
+
+		if (bSameNoiseArea) return;
+
+		const double CurrentTime = World->GetTimeSeconds();
+		const bool bRepathTooSoon = CurrentTime - LastNoiseInvestigationTime < NoiseRepathInterval;
+
+		if (bRepathTooSoon) return;
+	}
+
 	EnterNoiseInvestigation(Stimulus.StimulusLocation);
 }
 
@@ -723,9 +738,12 @@ void AFR_AIHunterController::EnterNoiseInvestigation(FVector NoiseLocation)
 	ClearNoiseInvestigation();
 
 	InvestigatedNoiseLocation = ProjectedNoiseLocation.Location;
+	LastNoiseInvestigationTime = World->GetTimeSeconds();
+
 	SetAIState(EFR_HunterAIState::InvestigateNoise);
 
-	const EPathFollowingRequestResult::Type MoveResult =MoveToLocation(InvestigatedNoiseLocation,NoiseAcceptanceRadius);
+	const EPathFollowingRequestResult::Type MoveResult = MoveToLocation(InvestigatedNoiseLocation,NoiseAcceptanceRadius);
+
 	UE_LOG(LogTemp,Display,TEXT("Noise investigation: %s | MoveResult=%d"),*InvestigatedNoiseLocation.ToString(),static_cast<int32>(MoveResult));
 
 	if (MoveResult == EPathFollowingRequestResult::RequestSuccessful)
