@@ -8,16 +8,17 @@
 #include "ACD_ShiftManager.generated.h"
 
 class AACD_ItemBase;
+class AACD_PneumaticTube;
 
 UENUM(BlueprintType)
 enum class EACD_ShiftState : uint8
 {
-	None, // Стадия смены не назначена.
-	NotStarted, // Предмета нет. Доступна только кнопка «Начать смену».
-	ItemProcessing, // Предмет получен. Доступны инструменты, документация и ПК.
-	ItemTransition, // Отчёт отправлен, текущий предмет заменяется. Взаимодействия заблокированы.
-	ReadyToFinish, // Все предметы обработаны. Доступна только кнопка «Завершить смену».
-	Finished // Смена закрыта. Рабочие взаимодействия отключены, показан итог.
+	None,
+	NotStarted,
+	ItemProcessing,
+	ItemTransition,
+	ReadyToFinish,
+	Finished
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FACD_OnShiftStateChanged, EACD_ShiftState, NewState);
@@ -39,7 +40,7 @@ public:
 	AACD_ItemBase* GetCurrentItem() const { return CurrentItem; }
 
 	UFUNCTION(BlueprintPure, Category = "Shift")
-	FVector GetSpawnPoint() const { return SpawnPoint; }
+	FVector GetSpawnPoint() const;
 
 	UFUNCTION(BlueprintCallable, Category = "Shift")
 	void StartShift();
@@ -59,6 +60,11 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Shift")
 	FACD_OnCurrentItemChanged OnCurrentItemChanged;
 
+protected:
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 private:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift", meta = (AllowPrivateAccess = "true"))
@@ -73,6 +79,10 @@ private:
 	UPROPERTY(Transient)
 	TArray<FACD_AnomalyData> ShiftItems;
 
+	// Если не назначена, менеджер найдёт первую пневмотрубу на уровне.
+	UPROPERTY(EditAnywhere, Category = "References")
+	TObjectPtr<AACD_PneumaticTube> DeliveryTube = nullptr;
+
 	UPROPERTY(EditAnywhere, Category = "Data")
 	TObjectPtr<UDataTable> AnomalyData = nullptr;
 
@@ -82,10 +92,11 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Spawn")
 	TSubclassOf<AACD_ItemBase> ItemClass;
 
-	UPROPERTY(EditAnywhere, Category = "Spawn")
+	// Используются только как запасной вариант, если на уровне нет пневмотрубы.
+	UPROPERTY(EditAnywhere, Category = "Spawn|Fallback")
 	FVector SpawnPoint = FVector::ZeroVector;
 
-	UPROPERTY(EditAnywhere, Category = "Spawn")
+	UPROPERTY(EditAnywhere, Category = "Spawn|Fallback")
 	FRotator SpawnRotation = FRotator::ZeroRotator;
 
 	UPROPERTY(EditAnywhere, Category = "Shift", meta = (ClampMin = "1"))
@@ -94,6 +105,13 @@ private:
 	void SetShiftState(EACD_ShiftState NewState);
 	bool CreateShiftItems();
 	bool SpawnCurrentItem();
+	void BeginCurrentItemDelivery();
 	void AdvanceToNextItem();
 	bool AssignRandomInspectorProfile();
+
+	UFUNCTION()
+	void HandleArrivalCompleted();
+
+	UFUNCTION()
+	void HandleDepartureCompleted();
 };

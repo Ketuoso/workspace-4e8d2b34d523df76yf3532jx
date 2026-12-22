@@ -4,11 +4,48 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Game/Items/ACD_ItemBase.h"
+#include "Game/Tools/ACD_PneumaticTube.h"
 
 AACD_ShiftManager::AACD_ShiftManager()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	ItemClass = AACD_ItemBase::StaticClass();
+}
+
+void AACD_ShiftManager::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (!DeliveryTube)
+	{
+		DeliveryTube = Cast<AACD_PneumaticTube>(UGameplayStatics::GetActorOfClass(GetWorld(), AACD_PneumaticTube::StaticClass()));
+	}
+
+	if (DeliveryTube)
+	{
+		DeliveryTube->OnArrivalCompleted.AddDynamic(this, &AACD_ShiftManager::HandleArrivalCompleted);
+		DeliveryTube->OnDepartureCompleted.AddDynamic(this, &AACD_ShiftManager::HandleDepartureCompleted);
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("AACD_ShiftManager: no pneumatic tube found. Items will be delivered instantly."));
+	}
+}
+
+void AACD_ShiftManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (DeliveryTube)
+	{
+		DeliveryTube->OnArrivalCompleted.RemoveDynamic(this, &AACD_ShiftManager::HandleArrivalCompleted);
+		DeliveryTube->OnDepartureCompleted.RemoveDynamic(this, &AACD_ShiftManager::HandleDepartureCompleted);
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
+FVector AACD_ShiftManager::GetSpawnPoint() const
+{
+	return IsValid(DeliveryTube) ? DeliveryTube->GetItemSpawnTransform().GetLocation() : SpawnPoint;
 }
 
 void AACD_ShiftManager::StartShift()
@@ -19,10 +56,8 @@ void AACD_ShiftManager::StartShift()
 	}
 
 	CurrentItemIndex = 0;
-	if (SpawnCurrentItem())
-	{
-		SetShiftState(EACD_ShiftState::ItemProcessing);
-	}
+	SetShiftState(EACD_ShiftState::ItemTransition);
+	BeginCurrentItemDelivery();
 }
 
 void AACD_ShiftManager::SubmitCurrentItem()
@@ -34,19 +69,22 @@ void AACD_ShiftManager::SubmitCurrentItem()
 
 	SetShiftState(EACD_ShiftState::ItemTransition);
 
-	// TODO: здесь запускать закрытие шлюза и скрытие документации.
-	// После появления анимации AdvanceToNextItem следует вызывать по её завершении.
-	AdvanceToNextItem();
+	if (DeliveryTube)
+	{
+		DeliveryTube->PlayDeparture();
+	}
+	else
+	{
+		AdvanceToNextItem();
+	}
 }
 
 void AACD_ShiftManager::FinishShift()
 {
-	if (CurrentShiftState != EACD_ShiftState::ReadyToFinish)
+	if (CurrentShiftState == EACD_ShiftState::ReadyToFinish)
 	{
-		return;
+		SetShiftState(EACD_ShiftState::Finished);
 	}
-
-	SetShiftState(EACD_ShiftState::Finished);
 }
 
 void AACD_ShiftManager::RestartLevel()
@@ -121,7 +159,10 @@ bool AACD_ShiftManager::SpawnCurrentItem()
 		return false;
 	}
 
-	const FTransform SpawnTransform(SpawnRotation, SpawnPoint);
+	const FTransform SpawnTransform = IsValid(DeliveryTube)
+		? DeliveryTube->GetItemSpawnTransform()
+		: FTransform(SpawnRotation, SpawnPoint);
+
 	CurrentItem = World->SpawnActorDeferred<AACD_ItemBase>(ItemClass, SpawnTransform);
 	if (!CurrentItem)
 	{
@@ -133,8 +174,31 @@ bool AACD_ShiftManager::SpawnCurrentItem()
 	AssignRandomInspectorProfile();
 	UGameplayStatics::FinishSpawningActor(CurrentItem, SpawnTransform);
 
+	if (DeliveryTube)
+	{
+		CurrentItem->SetActorHiddenInGame(true);
+	}
+
 	OnCurrentItemChanged.Broadcast(CurrentItem);
 	return true;
+}
+
+void AACD_ShiftManager::BeginCurrentItemDelivery()
+{
+	if (!SpawnCurrentItem())
+	{
+		SetShiftState(CurrentItemIndex == 0 ? EACD_ShiftState::NotStarted : EACD_ShiftState::ReadyToFinish);
+		return;
+	}
+
+	if (DeliveryTube)
+	{
+		DeliveryTube->PlayArrival(CurrentItem);
+	}
+	else
+	{
+		SetShiftState(EACD_ShiftState::ItemProcessing);
+	}
 }
 
 void AACD_ShiftManager::AdvanceToNextItem()
@@ -154,15 +218,7 @@ void AACD_ShiftManager::AdvanceToNextItem()
 	}
 
 	++CurrentItemIndex;
-	if (SpawnCurrentItem())
-	{
-		SetShiftState(EACD_ShiftState::ItemProcessing);
-	}
-	else
-	{
-		// Не оставляем игрока навсегда в ItemTransition при ошибке спавна.
-		SetShiftState(EACD_ShiftState::ReadyToFinish);
-	}
+	BeginCurrentItemDelivery();
 }
 
 bool AACD_ShiftManager::AssignRandomInspectorProfile()
@@ -189,4 +245,20 @@ bool AACD_ShiftManager::AssignRandomInspectorProfile()
 
 	CurrentItem->SetInspectorProfile(*Profile);
 	return true;
+}
+
+void AACD_ShiftManager::HandleArrivalCompleted()
+{
+	if (CurrentShiftState == EACD_ShiftState::ItemTransition && IsValid(CurrentItem))
+	{
+		SetShiftState(EACD_ShiftState::ItemProcessing);
+	}
+}
+
+void AACD_ShiftManager::HandleDepartureCompleted()
+{
+	if (CurrentShiftState == EACD_ShiftState::ItemTransition)
+	{
+		AdvanceToNextItem();
+	}
 }
