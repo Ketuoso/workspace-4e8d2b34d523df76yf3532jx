@@ -8,7 +8,15 @@ public class StorageConditions : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 	
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore" });
+		PublicDependencyModuleNames.AddRange(new string[] {"Core",
+    "CoreUObject",
+    "Engine",
+    "InputCore",
+    "EnhancedInput",
+    "UMG",
+    "Niagara",
+    "AIModule"
+        });
 
 		PrivateDependencyModuleNames.AddRange(new string[] {  });
 
