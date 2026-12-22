@@ -1,130 +1,192 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
+// Ketuoso Games
 
 #include "Game/Managers/ACD_ShiftManager.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
-#include "Game/Core/ACD_LevelGameMode.h"
-#include "Kismet/DataTableFunctionLibrary.h"
 #include "Game/Items/ACD_ItemBase.h"
-
 
 AACD_ShiftManager::AACD_ShiftManager()
 {
-
 	PrimaryActorTick.bCanEverTick = false;
-
+	ItemClass = AACD_ItemBase::StaticClass();
 }
 
-
-void AACD_ShiftManager::BeginPlay()
+void AACD_ShiftManager::StartShift()
 {
-	Super::BeginPlay();
-	
+	if (CurrentShiftState != EACD_ShiftState::NotStarted || !CreateShiftItems())
+	{
+		return;
+	}
+
+	CurrentItemIndex = 0;
+	if (SpawnCurrentItem())
+	{
+		SetShiftState(EACD_ShiftState::ItemProcessing);
+	}
 }
 
-void AACD_ShiftManager::ShiftManagerChange(EACD_ShiftState NewState)
+void AACD_ShiftManager::SubmitCurrentItem()
 {
-	if (CurrentShiftState == NewState) return;
+	if (CurrentShiftState != EACD_ShiftState::ItemProcessing || !IsValid(CurrentItem))
+	{
+		return;
+	}
+
+	SetShiftState(EACD_ShiftState::ItemTransition);
+
+	// TODO: здесь запускать закрытие шлюза и скрытие документации.
+	// После появления анимации AdvanceToNextItem следует вызывать по её завершении.
+	AdvanceToNextItem();
+}
+
+void AACD_ShiftManager::FinishShift()
+{
+	if (CurrentShiftState != EACD_ShiftState::ReadyToFinish)
+	{
+		return;
+	}
+
+	SetShiftState(EACD_ShiftState::Finished);
+}
+
+void AACD_ShiftManager::RestartLevel()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	const FString CurrentLevelName = UGameplayStatics::GetCurrentLevelName(World, true);
+	if (!CurrentLevelName.IsEmpty())
+	{
+		UGameplayStatics::OpenLevel(World, FName(*CurrentLevelName));
+	}
+}
+
+void AACD_ShiftManager::SetShiftState(EACD_ShiftState NewState)
+{
+	if (CurrentShiftState == NewState)
+	{
+		return;
+	}
+
 	CurrentShiftState = NewState;
-
-	switch (CurrentShiftState)
-	{
-	case EACD_ShiftState::NotStarted:
-	{
-		CreateShiftItems();
-		break;
-	}
-	case EACD_ShiftState::ItemProgressing:
-	{
-		SpawnItem();
-		break;
-	}
-	case EACD_ShiftState::ItemTransition:
-	{
-		SpawnNextItemShift();
-		break;
-	}
-	case EACD_ShiftState::ReadyToFinish:
-	{
-		// call EndShiftDelegate
-		break;
-	}
-	case EACD_ShiftState::Finished:
-	{
-		AACD_LevelGameMode* GameMode = Cast<AACD_LevelGameMode>(GetWorld()->GetAuthGameMode());
-		
-		// UGameplayStatics::OpenLevel() Получение название текущего уровня и перещапуск его
-		break;
-	}
-	default:
-		break;
-	}
+	OnShiftStateChanged.Broadcast(NewState);
 }
 
-void AACD_ShiftManager::CreateShiftItems()
+bool AACD_ShiftManager::CreateShiftItems()
 {
-	TArray<FName> OutRowNames;
-	UDataTableFunctionLibrary::GetDataTableRowNames(AnomalyData, OutRowNames);
-	CountRowsInTable = OutRowNames.Num();
-	if (CountRowsInTable <= 0) return;
-	for (int32 Index = 0; Index < MaxCountItemsShift - 1; Index++)
+	ShiftItems.Reset();
+
+	if (!AnomalyData)
 	{
-		FTableRowBase TableRowBase;
-		UDataTableFunctionLibrary::GetDataTableRowFromName(AnomalyData, OutRowNames[FMath::RandRange(0, CountRowsInTable - 1)], TableRowBase);
-		// преобразование TableRowBase в  SACD_AnomalyData
-		// ShiftItems.Add(SACD_CurrentItem)
+		UE_LOG(LogTemp, Error, TEXT("AACD_ShiftManager: AnomalyData is not assigned."));
+		return false;
 	}
-}
 
-void AACD_ShiftManager::SpawnItem()
-{
-	FTransform SpawnTransorm;
-	SpawnTransorm.SetLocation(SpawnPoint);
-
-	// CurrentItem = GetWorld()->SpawnActor<AACD_ItemBase>(); заспамнить актор в SpawnPoint
-	// ItemData->SetItemData = ShiftItems[CurrentItemIndex];
-
-	BuildProfileInspector();
-	// CurrentItem->GetMesh()->setStaticMesh(ItemData.MeshObject)
-
-	// ожидание 
-
-	// OpenDoor
-	// IncomingReport->SetActorHiddenInGame(false)
-	// IncomingReport->bCanInteract(true)
-
-}
-
-void AACD_ShiftManager::SpawnNextItemShift()
-{
-	// IncomingReport->SetActorHiddenInGame(true)
-	// IncomingReport->bCanInteract(false)
-	// CloseDoor
-	// Ожидание
-	// CurrentItem->DestroyActor
-	// if(CurrentItemIndex + 1 <= ShiftItems.Num() - 1)
-	if (CurrentItemIndex + 1 <= -1)
+	const TArray<FName> RowNames = AnomalyData->GetRowNames();
+	if (RowNames.IsEmpty())
 	{
-		CurrentItemIndex = CurrentItemIndex + 1;
-		SpawnItem();
-		ShiftManagerChange(EACD_ShiftState::ItemProgressing);
+		UE_LOG(LogTemp, Error, TEXT("AACD_ShiftManager: AnomalyData contains no rows."));
+		return false;
+	}
+
+	for (int32 Index = 0; Index < MaxItemsPerShift; ++Index)
+	{
+		const FName RowName = RowNames[FMath::RandRange(0, RowNames.Num() - 1)];
+		const FACD_AnomalyData* Row = AnomalyData->FindRow<FACD_AnomalyData>(RowName, TEXT("AACD_ShiftManager::CreateShiftItems"));
+		if (!Row)
+		{
+			continue;
+		}
+
+		FACD_AnomalyData NewItemData = *Row;
+		if (NewItemData.ItemID.IsNone())
+		{
+			NewItemData.ItemID = RowName;
+		}
+
+		ShiftItems.Add(MoveTemp(NewItemData));
+	}
+
+	return !ShiftItems.IsEmpty();
+}
+
+bool AACD_ShiftManager::SpawnCurrentItem()
+{
+	UWorld* World = GetWorld();
+	if (!World || !ItemClass || !ShiftItems.IsValidIndex(CurrentItemIndex))
+	{
+		return false;
+	}
+
+	const FTransform SpawnTransform(SpawnRotation, SpawnPoint);
+	CurrentItem = World->SpawnActorDeferred<AACD_ItemBase>(ItemClass, SpawnTransform);
+	if (!CurrentItem)
+	{
+		UE_LOG(LogTemp, Error, TEXT("AACD_ShiftManager: failed to spawn item at index %d."), CurrentItemIndex);
+		return false;
+	}
+
+	CurrentItem->SetItemData(ShiftItems[CurrentItemIndex]);
+	AssignRandomInspectorProfile();
+	UGameplayStatics::FinishSpawningActor(CurrentItem, SpawnTransform);
+
+	OnCurrentItemChanged.Broadcast(CurrentItem);
+	return true;
+}
+
+void AACD_ShiftManager::AdvanceToNextItem()
+{
+	if (IsValid(CurrentItem))
+	{
+		CurrentItem->Destroy();
+	}
+
+	CurrentItem = nullptr;
+	OnCurrentItemChanged.Broadcast(nullptr);
+
+	if (!ShiftItems.IsValidIndex(CurrentItemIndex + 1))
+	{
+		SetShiftState(EACD_ShiftState::ReadyToFinish);
+		return;
+	}
+
+	++CurrentItemIndex;
+	if (SpawnCurrentItem())
+	{
+		SetShiftState(EACD_ShiftState::ItemProcessing);
 	}
 	else
 	{
-		ShiftManagerChange(EACD_ShiftState::ReadyToFinish);
+		// Не оставляем игрока навсегда в ItemTransition при ошибке спавна.
+		SetShiftState(EACD_ShiftState::ReadyToFinish);
 	}
 }
 
-void AACD_ShiftManager::BuildProfileInspector()
+bool AACD_ShiftManager::AssignRandomInspectorProfile()
 {
-	TArray<FName> OutRowNames;
-	UDataTableFunctionLibrary::GetDataTableRowNames(ProfileData, OutRowNames);
-	int32 LenghtProfileData = OutRowNames.Num();
-	FTableRowBase TableRowBase;
-	UDataTableFunctionLibrary::GetDataTableRowFromName(ProfileData, OutRowNames[FMath::RandRange(0, CountRowsInTable - 1)], TableRowBase);
-	// преобразование TableRowBase в  SACD_ProfileData
-	// CurrentItem->SetInspectorProfile(SACD_ProfileData)
+	if (!CurrentItem || !InspectorData)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("AACD_ShiftManager: InspectorData is not assigned."));
+		return false;
+	}
+
+	const TArray<FName> RowNames = InspectorData->GetRowNames();
+	if (RowNames.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("AACD_ShiftManager: InspectorData contains no rows."));
+		return false;
+	}
+
+	const FName RowName = RowNames[FMath::RandRange(0, RowNames.Num() - 1)];
+	const FACD_InspectorProfile* Profile = InspectorData->FindRow<FACD_InspectorProfile>(RowName, TEXT("AACD_ShiftManager::AssignRandomInspectorProfile"));
+	if (!Profile)
+	{
+		return false;
+	}
+
+	CurrentItem->SetInspectorProfile(*Profile);
+	return true;
 }
-
-
-

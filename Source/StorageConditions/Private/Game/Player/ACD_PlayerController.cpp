@@ -1,42 +1,63 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
+// Ketuoso Games
 
 #include "Game/Player/ACD_PlayerController.h"
-#include "Game/Core/Interface/ACD_Interactable.h"
-#include "Game/Player/ACD_PlayerCharacter.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedInputComponent.h"
 #include "Game/Core/ACD_LevelGameMode.h"
+#include "Game/Core/Interface/ACD_Interactable.h"
+#include "Game/Items/ACD_ItemBase.h"
 #include "Game/Managers/ACD_ShiftManager.h"
 #include "Game/Managers/ACD_ToolManager.h"
-#include "Game/Items/ACD_ItemBase.h"
+#include "Game/Player/ACD_PlayerCharacter.h"
 
 AACD_PlayerController::AACD_PlayerController()
 {
+	PrimaryActorTick.bCanEverTick = true;
 }
 
 void AACD_PlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 
-	OwnerCharacter = Cast<AACD_PlayerCharacter>(GetPawn());
-	if (!OwnerCharacter) return;
+	ControlledCharacter = Cast<AACD_PlayerCharacter>(GetPawn());
+	if (!ControlledCharacter)
+	{
+		UE_LOG(LogTemp, Error, TEXT("AACD_PlayerController: controlled pawn is not AACD_PlayerCharacter."));
+		return;
+	}
 
-	check(ACD_InputContext);
-	UEnhancedInputLocalPlayerSubsystem* InputSubsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
-	if (!InputSubsystem) return;
-	InputSubsystem->AddMappingContext(ACD_InputContext, 0);
+	if (InputMappingContext)
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+		{
+			InputSubsystem->AddMappingContext(InputMappingContext, 0);
+		}
+	}
+	else
+	{
+		UE_LOG(LogTemp, Error, TEXT("AACD_PlayerController: InputMappingContext is not assigned."));
+	}
 
-	SetShowMouseCursor(false);
-	FInputModeGameOnly InputMode;
-	SetInputMode(InputMode);
-
-	Inizialization();
-	RequestToolChange(EACD_ToolType::Workbanch);
+	SetCursorAndInputMode(false);
+	InitializeDependencies();
+	RequestToolChange(Workbench);
 }
 
 void AACD_PlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (InputMappingContext)
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+		{
+			InputSubsystem->RemoveMappingContext(InputMappingContext);
+		}
+	}
+
+	if (IsValid(CurrentTool))
+	{
+		IACD_Interactable::Execute_Deactivated(CurrentTool, this);
+	}
+
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -46,265 +67,317 @@ void AACD_PlayerController::SetupInputComponent()
 
 	UEnhancedInputComponent* EnhancedComponent = CastChecked<UEnhancedInputComponent>(InputComponent);
 
-	EnhancedComponent->BindAction(ACD_Interact, ETriggerEvent::Completed,this, &AACD_PlayerController::Interact);
-	EnhancedComponent->BindAction(ACD_NextTool, ETriggerEvent::Completed, this, &AACD_PlayerController::NextTool);
-	EnhancedComponent->BindAction(ACD_PreviousTool, ETriggerEvent::Completed, this, &AACD_PlayerController::PreviousTool);
+	if (InteractAction)
+	{
+		EnhancedComponent->BindAction(InteractAction, ETriggerEvent::Completed, this, &AACD_PlayerController::Interact);
+	}
 
-	EnhancedComponent->BindAction(ACD_MouseMove, ETriggerEvent::Triggered, this, &AACD_PlayerController::MoveMouse);
+	if (NextToolAction)
+	{
+		EnhancedComponent->BindAction(NextToolAction, ETriggerEvent::Completed, this, &AACD_PlayerController::SelectNextTool);
+	}
+
+	if (PreviousToolAction)
+	{
+		EnhancedComponent->BindAction(PreviousToolAction, ETriggerEvent::Completed, this, &AACD_PlayerController::SelectPreviousTool);
+	}
+
+	if (MouseMoveAction)
+	{
+		EnhancedComponent->BindAction(MouseMoveAction, ETriggerEvent::Triggered, this, &AACD_PlayerController::HandleMouseMove);
+	}
+
+	if (InspectItemAction)
+	{
+		EnhancedComponent->BindAction(InspectItemAction, ETriggerEvent::Started, this, &AACD_PlayerController::StartItemInspection);
+		EnhancedComponent->BindAction(InspectItemAction, ETriggerEvent::Completed, this, &AACD_PlayerController::StopItemInspection);
+		EnhancedComponent->BindAction(InspectItemAction, ETriggerEvent::Canceled, this, &AACD_PlayerController::StopItemInspection);
+	}
 }
 
 void AACD_PlayerController::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-
 	Trace();
 }
 
-void AACD_PlayerController::Inizialization()
+void AACD_PlayerController::InitializeDependencies()
 {
-	AACD_LevelGameMode* GameMode = Cast<AACD_LevelGameMode>(GetWorld()->GetAuthGameMode()); //получаем GameMode
-	ShiftManager = GameMode->GetShiftManager();
-	if (ShiftManager == nullptr)
+	AACD_LevelGameMode* LevelGameMode = GetWorld() ? Cast<AACD_LevelGameMode>(GetWorld()->GetAuthGameMode()) : nullptr;
+	if (!LevelGameMode)
 	{
-		//Вывод сообщение о том что не найдено
+		UE_LOG(LogTemp, Error, TEXT("AACD_PlayerController: level must use AACD_LevelGameMode."));
 		return;
 	}
-	ToolManager = GameMode->GetToolManager();
-	if (ToolManager == nullptr)
+
+	ShiftManager = LevelGameMode->GetShiftManager();
+	ToolManager = LevelGameMode->GetToolManager();
+	Workbench = ToolManager ? ToolManager->GetToolByIndex(0) : nullptr;
+
+	if (!ShiftManager)
 	{
-		return;
+		UE_LOG(LogTemp, Error, TEXT("AACD_PlayerController: ShiftManager was not found in the level."));
 	}
-	Workbanch = ToolManager->GetToolByIndex(0);
+
+	if (!ToolManager)
+	{
+		UE_LOG(LogTemp, Error, TEXT("AACD_PlayerController: ToolManager was not found in the level."));
+	}
 }
 
 void AACD_PlayerController::Trace()
 {
 	FVector WorldLocation;
 	FVector WorldDirection;
-	int32 SizeX;
-	int32 SizeY;
-	float TraceDistance = 10000.f;
+	int32 SizeX = 0;
+	int32 SizeY = 0;
+	constexpr float TraceDistance = 10000.0f;
 
 	GetViewportSize(SizeX, SizeY);
-	DeprojectScreenPositionToWorld(SizeX * 0.5f, SizeY * 0.5f, WorldLocation, WorldDirection);
-
-	FVector StartLocation = WorldLocation;
-	FVector EndLocation = StartLocation + (WorldDirection * TraceDistance);
-
-	FHitResult HitResult;
-
-	if (!GetWorld()->LineTraceSingleByChannel(HitResult, StartLocation, EndLocation, ECC_Visibility, FCollisionQueryParams::DefaultQueryParam, FCollisionResponseParams::DefaultResponseParam)) return;
-	if (HitResult.GetActor()->Implements<UACD_Interactable>() && IACD_Interactable::Execute_CanInteract(HitResult.GetActor(), this))
+	if (!DeprojectScreenPositionToWorld(SizeX * 0.5f, SizeY * 0.5f, WorldLocation, WorldDirection) || !GetWorld())
 	{
-		
-		if (CurrentTraceActor == HitResult.GetActor()) return;
-		if (IsValid(CurrentTraceActor))
-		{
-			LastTraceActor = CurrentTraceActor;
-		}
-		CurrentTraceActor = HitResult.GetActor();
-		FText InteractionPrompt = IACD_Interactable::Execute_GetInteractionText(CurrentTraceActor, this);
-		// вызов и вывод текстового промпта
+		ClearFocusedActor();
 		return;
 	}
-	if (IsValid(CurrentTraceActor))
+
+	const FVector StartLocation = WorldLocation;
+	const FVector EndLocation = StartLocation + WorldDirection * TraceDistance;
+
+	FCollisionQueryParams QueryParams;
+	QueryParams.AddIgnoredActor(GetPawn());
+
+	FHitResult HitResult;
+	const bool bHit = GetWorld()->LineTraceSingleByChannel(
+		HitResult,
+		StartLocation,
+		EndLocation,
+		ECC_Visibility,
+		QueryParams,
+		FCollisionResponseParams::DefaultResponseParam);
+
+	AActor* HitActor = bHit ? HitResult.GetActor() : nullptr;
+	if (!IsValid(HitActor)
+		|| !HitActor->Implements<UACD_Interactable>()
+		|| !IACD_Interactable::Execute_CanInteract(HitActor, this))
 	{
-		LastTraceActor = CurrentTraceActor;
-		CurrentTraceActor = nullptr;
-		// вызов и очистка текстового промпта
+		ClearFocusedActor();
+		return;
 	}
 
+	const EACD_ToolType HitToolType = IACD_Interactable::Execute_GetToolType(HitActor);
+	if (HitToolType != EACD_ToolType::None && !CanUseTools())
+	{
+		ClearFocusedActor();
+		return;
+	}
+
+	if (FocusedActor == HitActor)
+	{
+		return;
+	}
+
+	FocusedActor = HitActor;
+	InteractionPrompt = IACD_Interactable::Execute_GetInteractionText(FocusedActor, this);
+	// TODO(HUD): показать InteractionPrompt. Очистка происходит в ClearFocusedActor.
 }
 
-void AACD_PlayerController::RequestToolChange(EACD_ToolType NewToolType)
+void AACD_PlayerController::ClearFocusedActor()
 {
+	FocusedActor = nullptr;
+	InteractionPrompt = FText::GetEmpty();
+	// TODO(HUD): скрыть InteractionPrompt.
+}
+
+void AACD_PlayerController::RequestToolChange(AActor* NewTool)
+{
+	if (!IsValid(NewTool) || !NewTool->Implements<UACD_Interactable>())
+	{
+		return;
+	}
+
+	const EACD_ToolType NewToolType = IACD_Interactable::Execute_GetToolType(NewTool);
 	if (NewToolType == EACD_ToolType::None)
 	{
-		IACD_Interactable::Execute_Interact(CurrentTraceActor, this);
+		return;
 	}
-	else
+
+	const bool bInitialWorkbench = CurrentToolType == EACD_ToolType::None && NewToolType == EACD_ToolType::Workbench;
+	if (!bInitialWorkbench && !CanUseTools())
 	{
-		if (CurrentToolType == NewToolType) return;
-
-		LastToolType = CurrentToolType; // Текущий инструмент сделать предыдущим
-		LastTraceActor = CurrentTraceActor; // Текущего актера сделать предыдущим
-		CurrentInteractActor = CurrentTraceActor; // Новый актер становится текущим
-		CurrentToolType = NewToolType; // Новый инструмент становится текущим
-
-		switch (CurrentToolType)
-		{
-		case EACD_ToolType::Workbanch:
-		{
-			CurrentInteractActor = Workbanch;
-			IACD_Interactable::Execute_Deactivated(CurrentInteractActor, this);
-			MoveToTool();
-			MoveItemToInspectionPoint();
-			ShowMouseAndInputMode(false);
-			IndexCurrentTool = 0;
-			// Обновлние HUD игрока для показана Next, Previous Tool.
-			break;
-		}
-		case EACD_ToolType::Screen:
-		{
-			IACD_Interactable::Execute_Activated(CurrentInteractActor, this);
-			MoveToTool();
-			ShowMouseAndInputMode(true);
-			// вызов подписки у интструмента
-			break;
-		}
-		case EACD_ToolType::IncomingReport:
-		{
-			IACD_Interactable::Execute_Activated(CurrentInteractActor, this);
-			break;
-		}
-		case EACD_ToolType::Lamp:
-		{
-			MoveToTool();
-			MoveItemToInspectionPoint();
-			IndexCurrentTool = ToolManager->GetIndexByTool(CurrentInteractActor);
-			// Обновлние HUD игрока для показана Next, Previous Tool.
-			break;
-		}
-		case EACD_ToolType::Scales:
-		{
-			MoveToTool();
-			MoveItemToInspectionPoint();
-			IndexCurrentTool = ToolManager->GetIndexByTool(CurrentInteractActor);
-			// Обновлние HUD игрока для показана Next, Previous Tool.
-			break;
-		}
-		default:
-			break;
-		}
-
-
+		return;
 	}
-}
 
+	if (CurrentTool == NewTool && CurrentToolType == NewToolType)
+	{
+		return;
+	}
+
+	bIsInspectingItem = false;
+	if (IsValid(CurrentTool))
+	{
+		IACD_Interactable::Execute_Deactivated(CurrentTool, this);
+	}
+
+	CurrentTool = NewTool;
+	CurrentToolType = NewToolType;
+	CurrentToolIndex = ToolManager ? ToolManager->GetToolIndex(CurrentTool) : 0;
+
+	switch (CurrentToolType)
+	{
+	case EACD_ToolType::Workbench:
+		MoveToTool();
+		MoveItemToInspectionPoint();
+		SetCursorAndInputMode(false);
+		break;
+	case EACD_ToolType::Screen:
+		MoveToTool();
+		SetCursorAndInputMode(true);
+		break;
+	case EACD_ToolType::IncomingReport:
+		break;
+	case EACD_ToolType::Lamp:
+	case EACD_ToolType::Scales:
+		MoveToTool();
+		MoveItemToInspectionPoint();
+		SetCursorAndInputMode(false);
+		break;
+	default:
+		return;
+	}
+
+	IACD_Interactable::Execute_Activated(CurrentTool, this);
+	// TODO(HUD): обновить подсказки NextTool / PreviousTool.
+}
 
 void AACD_PlayerController::MoveToTool()
 {
-	FVector TargetLocation;
-	FRotator TargetRotation;
-	IACD_Interactable::Execute_GetInspectorPoint(CurrentInteractActor, TargetLocation, TargetRotation);
-	OwnerCharacter->MoveToTool(TargetLocation, TargetRotation);
+	if (!IsValid(CurrentTool) || !ControlledCharacter)
+	{
+		return;
+	}
+
+	FVector TargetLocation = FVector::ZeroVector;
+	FRotator TargetRotation = FRotator::ZeroRotator;
+	IACD_Interactable::Execute_GetInspectorPoint(CurrentTool, TargetLocation, TargetRotation);
+	ControlledCharacter->MoveToTool(TargetLocation, TargetRotation);
 }
 
 void AACD_PlayerController::MoveItemToInspectionPoint()
 {
+	AACD_ItemBase* Item = ShiftManager ? ShiftManager->GetCurrentItem() : nullptr;
+	if (!IsValid(Item) || !IsValid(CurrentTool))
+	{
+		return;
+	}
+
 	FVector TargetLocation = FVector::ZeroVector;
 	FRotator TargetRotation = FRotator::ZeroRotator;
-	if (CurrentToolType == EACD_ToolType::Workbanch)
-	{
-		IACD_Interactable::Execute_GetInspectorPoint(CurrentInteractActor, TargetLocation, TargetRotation);
-		CurrentItem = ShiftManager->GetCurrentItem();
-		IACD_Interactable::Execute_MoveItemToLocation(CurrentItem, TargetLocation, TargetRotation);
-	}
-	else
-	{
-		CurrentItem = ShiftManager->GetCurrentItem();
-		FVector SpawnPoint = FVector::ZeroVector; // Получаем ShiftManager->GetSpawnPoint
-		IACD_Interactable::Execute_MoveItemToLocation(CurrentItem, SpawnPoint, TargetRotation);
-	}
+	IACD_Interactable::Execute_GetInspectionPoint(CurrentTool, TargetLocation, TargetRotation);
+	IACD_Interactable::Execute_MoveItemToLocation(Item, TargetLocation, TargetRotation);
 }
 
-void AACD_PlayerController::ShowMouseAndInputMode(bool NewValue)
+void AACD_PlayerController::SetCursorAndInputMode(bool bShowCursor)
 {
-	SetShowMouseCursor(NewValue);
-	if (NewValue)
+	SetShowMouseCursor(bShowCursor);
+
+	if (bShowCursor)
 	{
-		int32 SizeX;
-		int32 SizeY;
+		int32 SizeX = 0;
+		int32 SizeY = 0;
 		GetViewportSize(SizeX, SizeY);
 		SetMouseLocation(SizeX / 2, SizeY / 2);
-		FInputModeGameAndUI InputMode;
-		SetInputMode(InputMode);
+		SetInputMode(FInputModeGameAndUI());
 	}
 	else
 	{
-		FInputModeGameOnly InputMode;
-		SetInputMode(InputMode);
+		SetInputMode(FInputModeGameOnly());
 	}
 }
 
-bool AACD_PlayerController::CanSwitchTool()
+bool AACD_PlayerController::CanUseTools() const
 {
-	if (ShiftManager->GetShiftState() == EACD_ShiftState::NotStarted) return false;
-	if (CurrentToolType == EACD_ToolType::IncomingReport || CurrentToolType == EACD_ToolType::Screen) return false;
-	return true;
+	return ShiftManager
+		&& ShiftManager->GetShiftState() == EACD_ShiftState::ItemProcessing
+		&& IsValid(ShiftManager->GetCurrentItem());
+}
+
+bool AACD_PlayerController::CanSwitchTool() const
+{
+	return CanUseTools()
+		&& CurrentToolType != EACD_ToolType::IncomingReport
+		&& CurrentToolType != EACD_ToolType::Screen;
 }
 
 void AACD_PlayerController::Interact()
 {
-	if (IsValid(CurrentTraceActor))
+	if (IsValid(FocusedActor))
 	{
-		RequestToolChange(IACD_Interactable::Execute_GetToolType(CurrentTraceActor));
+		if (FocusedActor == CurrentTool
+			&& (CurrentToolType == EACD_ToolType::Screen || CurrentToolType == EACD_ToolType::IncomingReport))
+		{
+			RequestToolChange(Workbench);
+			return;
+		}
+
+		const EACD_ToolType RequestedToolType = IACD_Interactable::Execute_GetToolType(FocusedActor);
+		if (RequestedToolType == EACD_ToolType::None)
+		{
+			IACD_Interactable::Execute_Interact(FocusedActor, this);
+		}
+		else
+		{
+			RequestToolChange(FocusedActor);
+		}
+
+		return;
 	}
-	else
-	{
-		RequestToolChange(EACD_ToolType::Workbanch);
-	}
+
+	RequestToolChange(Workbench);
 }
 
-void AACD_PlayerController::MoveMouse(const FInputActionValue& InputActionValue)
+void AACD_PlayerController::HandleMouseMove(const FInputActionValue& InputActionValue)
 {
-	FVector2D ActionValue = InputActionValue.Get<FVector2D>();
-	if (Inspecting)
+	const FVector2D ActionValue = InputActionValue.Get<FVector2D>();
+
+	if (bIsInspectingItem)
 	{
-		if (!ShiftManager->GetCurrentItem()) return;
-		
-		ShiftManager->GetCurrentItem()->RotateItem(ActionValue);
+		AACD_ItemBase* Item = ShiftManager ? ShiftManager->GetCurrentItem() : nullptr;
+		if (IsValid(Item))
+		{
+			Item->RotateItem(ActionValue);
+		}
+
+		return;
 	}
-	else
+
+	if (CurrentToolType == EACD_ToolType::Workbench && ControlledCharacter)
 	{
-		if (CurrentToolType != EACD_ToolType::Workbanch) return;
-		if (!OwnerCharacter) return;
-		OwnerCharacter->LookAtRotation(ActionValue);
-	}
-}
-
-void AACD_PlayerController::NextTool()
-{
-	if (!CanSwitchTool()) return;
-	CurrentInteractActor = ToolManager->GetNextTool(IndexCurrentTool);
-	CurrentToolType = IACD_Interactable::Execute_GetToolType(CurrentInteractActor);
-	FVector TargetLocation;
-	FRotator TargetRotation;
-	IACD_Interactable::Execute_GetInspectorPoint(CurrentInteractActor, TargetLocation, TargetRotation);
-	OwnerCharacter->MoveToTool(TargetLocation, TargetRotation);
-	IndexCurrentTool = ToolManager->GetIndexByTool(CurrentInteractActor);
-	MoveItemToInspectionPoint();
-	// Обновлние HUD игрока для показана Next, Previous Tool.
-}
-
-void AACD_PlayerController::PreviousTool()
-{
-	if (!CanSwitchTool()) return;
-	CurrentInteractActor = ToolManager->GetPreviuosTool(IndexCurrentTool);
-	CurrentToolType = IACD_Interactable::Execute_GetToolType(CurrentInteractActor);
-	FVector TargetLocation;
-	FRotator TargetRotation;
-	IACD_Interactable::Execute_GetInspectorPoint(CurrentInteractActor, TargetLocation, TargetRotation);
-	OwnerCharacter->MoveToTool(TargetLocation, TargetRotation);
-	IndexCurrentTool = ToolManager->GetIndexByTool(CurrentInteractActor);
-	MoveItemToInspectionPoint();
-	// Обновлние HUD игрока для показана Next, Previous Tool.
-}
-
-void AACD_PlayerController::CompletedLMB()
-{
-	Inspecting = false;
-}
-
-void AACD_PlayerController::StartLMB()
-{
-	if (CurrentToolType == EACD_ToolType::Lamp)
-	{
-		Inspecting = true;
-	}
-	else
-	{
-		Inspecting = false;
+		ControlledCharacter->AddLookInput(ActionValue);
 	}
 }
 
+void AACD_PlayerController::SelectNextTool()
+{
+	if (CanSwitchTool() && ToolManager)
+	{
+		RequestToolChange(ToolManager->GetNextTool(CurrentToolIndex));
+	}
+}
+
+void AACD_PlayerController::SelectPreviousTool()
+{
+	if (CanSwitchTool() && ToolManager)
+	{
+		RequestToolChange(ToolManager->GetPreviousTool(CurrentToolIndex));
+	}
+}
+
+void AACD_PlayerController::StartItemInspection()
+{
+	bIsInspectingItem = CurrentToolType == EACD_ToolType::Lamp && CanUseTools();
+}
+
+void AACD_PlayerController::StopItemInspection()
+{
+	bIsInspectingItem = false;
+}

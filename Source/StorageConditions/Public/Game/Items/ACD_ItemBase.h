@@ -5,26 +5,50 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Game/Core/Interface/ACD_Interactable.h"
+#include "Game/Data/ACD_GameData.h"
 #include "ACD_ItemBase.generated.h"
 
-UCLASS()
+class UStaticMeshComponent;
+
+UCLASS(Blueprintable)
 class STORAGECONDITIONS_API AACD_ItemBase : public AActor, public IACD_Interactable
 {
 	GENERATED_BODY()
-	
-public:	
+
+public:
 
 	AACD_ItemBase();
 
-	//SACD_ItemData ItemData;
-	void RotateItem(FVector2D ActionValue);
+	UFUNCTION(BlueprintCallable, Category = "Item")
+	void SetItemData(const FACD_AnomalyData& NewItemData);
 
+	UFUNCTION(BlueprintPure, Category = "Item")
+	FACD_AnomalyData GetItemData() const { return ItemData; }
+
+	UFUNCTION(BlueprintCallable, Category = "Item")
+	void SetInspectorProfile(const FACD_InspectorProfile& NewInspectorProfile);
+
+	UFUNCTION(BlueprintPure, Category = "Item")
+	FACD_InspectorProfile GetInspectorProfile() const { return InspectorProfile; }
+
+	void RotateItem(FVector2D ActionValue);
 
 	virtual void MoveItemToLocation_Implementation(FVector TargetLocation, FRotator TargetRotation) override;
 
 protected:
 
-	virtual void BeginPlay() override;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<USceneComponent> SceneRoot = nullptr;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> ItemMesh = nullptr;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item")
+	FACD_AnomalyData ItemData;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item")
+	FACD_InspectorProfile InspectorProfile;
+
+	UPROPERTY(EditAnywhere, Category = "Inspection")
+	float RotationSensitivity = 2.0f;
 };

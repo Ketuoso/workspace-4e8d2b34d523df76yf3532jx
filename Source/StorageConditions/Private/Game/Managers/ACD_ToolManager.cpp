@@ -1,35 +1,54 @@
 // Ketuoso Games
 
-
 #include "Game/Managers/ACD_ToolManager.h"
-
 
 AACD_ToolManager::AACD_ToolManager()
 {
-
 	PrimaryActorTick.bCanEverTick = false;
-
 }
 
-AActor* AACD_ToolManager::GetNextTool(int32 IndexTool)
+AActor* AACD_ToolManager::GetToolByIndex(int32 ToolIndex) const
 {
-	IndexTool += 1;
-	if (IndexTool > Tools.Num() - 1) return Tools[0];
-	return Tools[IndexTool];
+	return Tools.IsValidIndex(ToolIndex) ? Tools[ToolIndex].Get() : nullptr;
 }
 
-AActor* AACD_ToolManager::GetPreviuosTool(int32 IndexTool)
+int32 AACD_ToolManager::GetToolIndex(const AActor* Tool) const
 {
-	IndexTool -= 1;
-	if (IndexTool < 0) return Tools.Last();
-	return Tools[IndexTool];
+	for (int32 Index = 0; Index < Tools.Num(); ++Index)
+	{
+		if (Tools[Index].Get() == Tool)
+		{
+			return Index;
+		}
+	}
+
+	return INDEX_NONE;
 }
 
-
-void AACD_ToolManager::BeginPlay()
+AActor* AACD_ToolManager::GetNextTool(int32 CurrentToolIndex) const
 {
-	Super::BeginPlay();
-	
+	if (Tools.IsEmpty())
+	{
+		return nullptr;
+	}
+
+	const int32 NextIndex = Tools.IsValidIndex(CurrentToolIndex)
+		? (CurrentToolIndex + 1) % Tools.Num()
+		: 0;
+
+	return Tools[NextIndex];
 }
 
+AActor* AACD_ToolManager::GetPreviousTool(int32 CurrentToolIndex) const
+{
+	if (Tools.IsEmpty())
+	{
+		return nullptr;
+	}
 
+	const int32 PreviousIndex = Tools.IsValidIndex(CurrentToolIndex)
+		? (CurrentToolIndex - 1 + Tools.Num()) % Tools.Num()
+		: Tools.Num() - 1;
+
+	return Tools[PreviousIndex];
+}

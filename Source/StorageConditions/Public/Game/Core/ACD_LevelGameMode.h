@@ -9,26 +9,28 @@
 class AACD_ShiftManager;
 class AACD_ToolManager;
 
-/**
- * 
- */
 UCLASS()
 class STORAGECONDITIONS_API AACD_LevelGameMode : public AGameModeBase
 {
 	GENERATED_BODY()
-	
+
 public:
 
-	AACD_ShiftManager* GetShiftManager() { return ShiftManager; }
-	AACD_ToolManager* GetToolManager() { return ToolManager; }
+	UFUNCTION(BlueprintPure, Category = "Managers")
+	AACD_ShiftManager* GetShiftManager();
+
+	UFUNCTION(BlueprintPure, Category = "Managers")
+	AACD_ToolManager* GetToolManager();
 
 protected:
 
-	void BeginPlay() override;
+	virtual void BeginPlay() override;
 
 private:
 
-	UPROPERTY(EditAnywhere) TObjectPtr<AACD_ShiftManager> ShiftManager;
-	UPROPERTY(EditAnywhere) TObjectPtr<AACD_ToolManager> ToolManager;
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Managers", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<AACD_ShiftManager> ShiftManager = nullptr;
 
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Managers", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<AACD_ToolManager> ToolManager = nullptr;
 };

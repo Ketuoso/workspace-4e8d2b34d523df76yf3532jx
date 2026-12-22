@@ -1,3 +1,4 @@
+// Ketuoso Games
 
 #pragma once
 
@@ -10,19 +11,14 @@ class UInputAction;
 class UInputMappingContext;
 class AACD_ShiftManager;
 class AACD_ToolManager;
-
 class AACD_PlayerCharacter;
-
 struct FInputActionValue;
 
-/**
- * 
- */
 UCLASS()
 class STORAGECONDITIONS_API AACD_PlayerController : public APlayerController
 {
 	GENERATED_BODY()
-	
+
 public:
 
 	AACD_PlayerController();
@@ -34,49 +30,69 @@ protected:
 	virtual void SetupInputComponent() override;
 	virtual void Tick(float DeltaTime) override;
 
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Input") TObjectPtr<UInputAction> ACD_MouseMove;
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Input") TObjectPtr<UInputAction> ACD_Interact;
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Input") TObjectPtr<UInputAction> ACD_NextTool;
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Input") TObjectPtr<UInputAction> ACD_PreviousTool;
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Input") TObjectPtr<UInputAction> ACD_LMB;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> MouseMoveAction = nullptr;
 
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Input") TObjectPtr<UInputMappingContext> ACD_InputContext;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> InteractAction = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> NextToolAction = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> PreviousToolAction = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> InspectItemAction = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputMappingContext> InputMappingContext = nullptr;
 
 private:
 
-	UPROPERTY() EACD_ToolType CurrentToolType = EACD_ToolType::None;
-	EACD_ToolType LastToolType = EACD_ToolType::None;
+	UPROPERTY(BlueprintReadOnly, Category = "Interaction", meta = (AllowPrivateAccess = "true"))
+	FText InteractionPrompt;
 
-	void Inizialization();
+	UPROPERTY(BlueprintReadOnly, Category = "Tools", meta = (AllowPrivateAccess = "true"))
+	EACD_ToolType CurrentToolType = EACD_ToolType::None;
 
+	void InitializeDependencies();
 	void Trace();
-	void RequestToolChange(EACD_ToolType NewToolType);
-
-	void ActivatedTool(AActor* TargetTool);
-	void DeactivatedTool(AActor* TargetTool);
+	void ClearFocusedActor();
+	void RequestToolChange(AActor* NewTool);
 
 	void MoveToTool();
 	void MoveItemToInspectionPoint();
+	void SetCursorAndInputMode(bool bShowCursor);
 
-	void ShowMouseAndInputMode(bool NewVAlue);
-	bool CanSwitchTool();
+	bool CanUseTools() const;
+	bool CanSwitchTool() const;
 
 	void Interact();
-	void MoveMouse(const FInputActionValue& InputActionValue);
-	void NextTool();
-	void PreviousTool();
-	void StartLMB();
-	void CompletedLMB();
+	void HandleMouseMove(const FInputActionValue& InputActionValue);
+	void SelectNextTool();
+	void SelectPreviousTool();
+	void StartItemInspection();
+	void StopItemInspection();
 
-	AActor* CurrentTraceActor = nullptr;
-	AActor* LastTraceActor = nullptr;
-	AActor* CurrentInteractActor = nullptr;
-	AActor* Workbanch = nullptr; // указать при инициализации
-	AActor* CurrentItem = nullptr;
-	AACD_ShiftManager* ShiftManager = nullptr; // указать при инициализации
-	AACD_ToolManager* ToolManager = nullptr; // указать при инициализации
-	AACD_PlayerCharacter* OwnerCharacter = nullptr;
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> FocusedActor = nullptr;
 
-	int32 IndexCurrentTool = 0;
-	bool Inspecting = false;
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> CurrentTool = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> Workbench = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AACD_ShiftManager> ShiftManager = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AACD_ToolManager> ToolManager = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AACD_PlayerCharacter> ControlledCharacter = nullptr;
+
+	int32 CurrentToolIndex = 0;
+	bool bIsInspectingItem = false;
 };

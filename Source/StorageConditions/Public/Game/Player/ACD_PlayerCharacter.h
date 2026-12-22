@@ -1,4 +1,4 @@
-// Fill out your copyright notice in the Description page of Project Settings.
+// Ketuoso Games
 
 #pragma once
 
@@ -15,15 +15,26 @@ class STORAGECONDITIONS_API AACD_PlayerCharacter : public ACharacter
 	GENERATED_BODY()
 
 public:
+
 	AACD_PlayerCharacter();
 
 	void MoveToTool(FVector TargetLocation, FRotator TargetRotation);
-	void LookAtRotation(FVector2D ActionValue);
+	void AddLookInput(FVector2D ActionValue);
 
 protected:
 
-	virtual void BeginPlay() override;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<USpringArmComponent> CameraSpringArm = nullptr;
 
-	UPROPERTY(EditAnywhere) TObjectPtr<USpringArmComponent> SpringArm;
-	UPROPERTY(EditAnywhere) TObjectPtr<UCameraComponent> Camera;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<UCameraComponent> Camera = nullptr;
+
+	UPROPERTY(EditAnywhere, Category = "Camera")
+	float LookSensitivity = 2.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Camera")
+	float MinPitch = -80.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Camera")
+	float MaxPitch = 80.0f;
 };
