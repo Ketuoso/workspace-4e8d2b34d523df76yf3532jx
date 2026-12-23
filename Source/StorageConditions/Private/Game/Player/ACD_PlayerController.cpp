@@ -46,6 +46,36 @@ void AACD_PlayerController::BeginPlay()
 	UpdateHUDToolNavigation();
 }
 
+void AACD_PlayerController::ExitCurrentTool()
+{
+	if (CurrentToolType == EACD_ToolType::None
+		|| CurrentToolType == EACD_ToolType::Workbench
+		|| !CanUseTools())
+	{
+		return;
+	}
+
+	RequestToolChange(Workbench);
+}
+
+void AACD_PlayerController::ConfirmCurrentItemSubmission()
+{
+	// Проверка содержимого отчёта выполняется отдельно; здесь проверяется только возможность отправки.
+	if (CurrentToolType != EACD_ToolType::Screen || !ShiftManager || !CanUseTools())
+	{
+		return;
+	}
+
+	// Сначала закрываем WBP_ScreenWidget, пока состояние ещё разрешает смену инструмента.
+	ExitCurrentTool();
+	if (CurrentToolType != EACD_ToolType::Workbench)
+	{
+		return;
+	}
+
+	ShiftManager->SubmitCurrentItem();
+}
+
 void AACD_PlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (InputMappingContext)
@@ -106,7 +136,12 @@ void AACD_PlayerController::SetupInputComponent()
 void AACD_PlayerController::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	Trace();
+
+	// Вне Workbench трейс не нужен: меш предмета не должен перехватывать взаимодействие.
+	if (CurrentToolType == EACD_ToolType::Workbench)
+	{
+		Trace();
+	}
 }
 
 void AACD_PlayerController::InitializeDependencies()
@@ -191,11 +226,6 @@ void AACD_PlayerController::Trace()
 	FocusedActor = HitActor;
 	InteractionPrompt = IACD_Interactable::Execute_GetInteractionText(FocusedActor, this);
 
-	if (FocusedActor == CurrentTool && CurrentToolType != EACD_ToolType::Workbench)
-	{
-		InteractionPrompt = NSLOCTEXT("ACD_Interaction", "ExitTool", "Вернуться к рабочему столу");
-	}
-
 	if (AACD_PlayerHUD* PlayerHUD = GetPlayerHUD())
 	{
 		PlayerHUD->SetInteractionText(InteractionPrompt);
@@ -278,6 +308,7 @@ void AACD_PlayerController::RequestToolChange(AActor* NewTool)
 
 	IACD_Interactable::Execute_Activated(CurrentTool, this);
 	ClearFocusedActor();
+	UpdateCurrentToolPrompt();
 	UpdateHUDToolNavigation();
 }
 
@@ -329,6 +360,24 @@ void AACD_PlayerController::SetCursorAndInputMode(bool bShowCursor)
 AACD_PlayerHUD* AACD_PlayerController::GetPlayerHUD() const
 {
 	return Cast<AACD_PlayerHUD>(GetHUD());
+}
+
+void AACD_PlayerController::UpdateCurrentToolPrompt()
+{
+	const bool bIsManagedTool = CurrentToolIndex != INDEX_NONE;
+	const bool bNeedsExitPrompt = CurrentToolType != EACD_ToolType::Workbench
+		&& CurrentToolType != EACD_ToolType::Screen;
+
+	if (!CanUseTools() || !bIsManagedTool || !bNeedsExitPrompt)
+	{
+		return;
+	}
+
+	InteractionPrompt = NSLOCTEXT("ACD_Interaction", "ExitTool", "Вернуться к рабочему столу");
+	if (AACD_PlayerHUD* PlayerHUD = GetPlayerHUD())
+	{
+		PlayerHUD->SetInteractionText(InteractionPrompt);
+	}
 }
 
 void AACD_PlayerController::UpdateHUDToolNavigation()
@@ -383,12 +432,9 @@ bool AACD_PlayerController::CanSwitchTool() const
 
 void AACD_PlayerController::Interact()
 {
-	// Повторное E на текущем инструменте или E без новой цели возвращает на Workbench.
-	if (CurrentToolType != EACD_ToolType::None
-		&& CurrentToolType != EACD_ToolType::Workbench
-		&& (!IsValid(FocusedActor) || FocusedActor == CurrentTool))
+	if (CurrentToolType != EACD_ToolType::None && CurrentToolType != EACD_ToolType::Workbench)
 	{
-		RequestToolChange(Workbench);
+		ExitCurrentTool();
 		return;
 	}
 
@@ -476,5 +522,6 @@ void AACD_PlayerController::StopItemInspection()
 void AACD_PlayerController::HandleShiftStateChanged(EACD_ShiftState NewState)
 {
 	ClearFocusedActor();
+	UpdateCurrentToolPrompt();
 	UpdateHUDToolNavigation();
 }

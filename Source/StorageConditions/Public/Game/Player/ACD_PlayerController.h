@@ -24,6 +24,14 @@ public:
 
 	AACD_PlayerController();
 
+	// Кнопка «Отмена» в WBP_ScreenWidget или любой другой выход из инструмента.
+	UFUNCTION(BlueprintCallable, Category = "Tools")
+	void ExitCurrentTool();
+
+	// Кнопка «Подтвердить отправку» в WBP_ScreenWidget.
+	UFUNCTION(BlueprintCallable, Category = "Shift")
+	void ConfirmCurrentItemSubmission();
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -67,6 +75,7 @@ private:
 	void SetCursorAndInputMode(bool bShowCursor);
 
 	AACD_PlayerHUD* GetPlayerHUD() const;
+	void UpdateCurrentToolPrompt();
 	void UpdateHUDToolNavigation();
 	FText GetToolName(const AActor* Tool) const;
 

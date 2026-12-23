@@ -71,6 +71,15 @@ void AACD_ShiftManager::SubmitCurrentItem()
 
 	if (DeliveryTube)
 	{
+		// Возвращаем предмет в капсулу до закрытия дверцы и запуска отправки.
+		const FTransform TubeSpawnTransform = DeliveryTube->GetItemSpawnTransform();
+		CurrentItem->SetActorLocationAndRotation(
+			TubeSpawnTransform.GetLocation(),
+			TubeSpawnTransform.GetRotation().Rotator(),
+			false,
+			nullptr,
+			ETeleportType::TeleportPhysics);
+
 		DeliveryTube->PlayDeparture();
 	}
 	else
