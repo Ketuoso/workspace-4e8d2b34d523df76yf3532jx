@@ -41,7 +41,6 @@ void AACD_PlayerController::BeginPlay()
 	}
 
 	SetCursorAndInputMode(false);
-	InitializePlayerHUD();
 	InitializeDependencies();
 	RequestToolChange(Workbench);
 	UpdateHUDToolNavigation();
@@ -65,12 +64,6 @@ void AACD_PlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (IsValid(CurrentTool))
 	{
 		IACD_Interactable::Execute_Deactivated(CurrentTool, this);
-	}
-
-	if (PlayerHUD)
-	{
-		PlayerHUD->RemoveFromParent();
-		PlayerHUD = nullptr;
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -144,21 +137,6 @@ void AACD_PlayerController::InitializeDependencies()
 	}
 }
 
-void AACD_PlayerController::InitializePlayerHUD()
-{
-	if (!PlayerHUDClass)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("AACD_PlayerController: PlayerHUDClass is not assigned."));
-		return;
-	}
-
-	PlayerHUD = CreateWidget<UACD_PlayerHUD>(this, PlayerHUDClass);
-	if (PlayerHUD)
-	{
-		PlayerHUD->AddToViewport(0);
-	}
-}
-
 void AACD_PlayerController::Trace()
 {
 	FVector WorldLocation;
@@ -218,9 +196,9 @@ void AACD_PlayerController::Trace()
 		InteractionPrompt = NSLOCTEXT("ACD_Interaction", "ExitTool", "Вернуться к рабочему столу");
 	}
 
-	if (PlayerHUD)
+	if (AACD_PlayerHUD* PlayerHUD = GetPlayerHUD())
 	{
-		PlayerHUD->OnInteractionTextChanged(InteractionPrompt);
+		PlayerHUD->SetInteractionText(InteractionPrompt);
 	}
 }
 
@@ -231,9 +209,12 @@ void AACD_PlayerController::ClearFocusedActor()
 	FocusedActor = nullptr;
 	InteractionPrompt = FText::GetEmpty();
 
-	if (bHadInteraction && PlayerHUD)
+	if (bHadInteraction)
 	{
-		PlayerHUD->OnInteractionTextChanged(FText::GetEmpty());
+		if (AACD_PlayerHUD* PlayerHUD = GetPlayerHUD())
+		{
+			PlayerHUD->SetInteractionText(FText::GetEmpty());
+		}
 	}
 }
 
@@ -345,8 +326,14 @@ void AACD_PlayerController::SetCursorAndInputMode(bool bShowCursor)
 	}
 }
 
+AACD_PlayerHUD* AACD_PlayerController::GetPlayerHUD() const
+{
+	return Cast<AACD_PlayerHUD>(GetHUD());
+}
+
 void AACD_PlayerController::UpdateHUDToolNavigation()
 {
+	AACD_PlayerHUD* PlayerHUD = GetPlayerHUD();
 	if (!PlayerHUD)
 	{
 		return;
@@ -369,7 +356,7 @@ void AACD_PlayerController::UpdateHUDToolNavigation()
 		}
 	}
 
-	PlayerHUD->OnToolNavigationChanged(
+	PlayerHUD->SetToolNavigation(
 		GetToolName(PreviousTool),
 		GetToolName(CurrentTool),
 		GetToolName(NextTool),

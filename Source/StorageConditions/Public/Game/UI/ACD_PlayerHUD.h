@@ -3,29 +3,48 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "GameFramework/HUD.h"
 #include "ACD_PlayerHUD.generated.h"
 
-/**
- * Нативный родитель для WBP_PlayerHUD.
- * Визуальная часть и ссылки на WBP_InteractionWidget остаются в Blueprint.
- */
+class UUserWidget;
+
 UCLASS(Blueprintable)
-class STORAGECONDITIONS_API UACD_PlayerHUD : public UUserWidget
+class STORAGECONDITIONS_API AACD_PlayerHUD : public AHUD
 {
 	GENERATED_BODY()
 
 public:
 
-	// Передать текст в WBP_InteractionWidget. Пустой текст должен скрывать виджет.
-	UFUNCTION(BlueprintImplementableEvent, Category = "HUD")
-	void OnInteractionTextChanged(const FText& NewInteractionText);
+	UFUNCTION(BlueprintCallable, Category = "HUD")
+	void SetInteractionText(const FText& NewInteractionText);
 
-	// Обновить подписи предыдущего/следующего инструмента и видимость контейнера навигации.
-	UFUNCTION(BlueprintImplementableEvent, Category = "HUD")
-	void OnToolNavigationChanged(
+	UFUNCTION(BlueprintCallable, Category = "HUD")
+	void SetToolNavigation(
 		const FText& PreviousToolName,
 		const FText& CurrentToolName,
 		const FText& NextToolName,
 		bool bCanNavigate);
+
+protected:
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	// Назначить WBP_PlayerHUD в Blueprint-классе, унаследованном от ACD_PlayerHUD.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
+	TSubclassOf<UUserWidget> PlayerHUDWidgetClass;
+
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "UI")
+	TObjectPtr<UUserWidget> PlayerHUDWidget = nullptr;
+
+private:
+
+	FText CachedInteractionText;
+	FText CachedPreviousToolName;
+	FText CachedCurrentToolName;
+	FText CachedNextToolName;
+	bool bCachedCanNavigate = false;
+
+	void ApplyInteractionText();
+	void ApplyToolNavigation();
 };
