@@ -39,11 +39,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tool")
 	EACD_ToolType ToolType = EACD_ToolType::None;
 
-	// Короткое название для HUD: «Лампа», «Весы» и т. п.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tool")
 	FText ToolDisplayName;
 
-	// Текст прицельной подсказки, например «Перейти к лампе».
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tool")
 	FText InteractionText;
 
@@ -62,12 +60,22 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UArrowComponent> ArrowDirection = nullptr;
 
-	// Для инструмента Screen назначить WBP_Screen. Логика экрана пока не требуется.
+	// Для Screen назначить WBP_Screen / WBP_ScreenWidget.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	TSubclassOf<UUserWidget> ScreenWidgetClass;
+
+	// Для IncomingReport назначить WBP_IncomingReport.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	TSubclassOf<UUserWidget> IncomingReportWidgetClass;
 
 private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> ScreenWidget = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UUserWidget> IncomingReportWidget = nullptr;
+
+	void CreateScreenWidget(AACD_PlayerController* Interactor);
+	void CreateIncomingReportWidget(AACD_PlayerController* Interactor);
 };

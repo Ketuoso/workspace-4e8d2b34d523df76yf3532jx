@@ -45,7 +45,14 @@ void AACD_ShiftManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 FVector AACD_ShiftManager::GetSpawnPoint() const
 {
-	return IsValid(DeliveryTube) ? DeliveryTube->GetItemSpawnTransform().GetLocation() : SpawnPoint;
+	return GetItemSpawnTransform().GetLocation();
+}
+
+FTransform AACD_ShiftManager::GetItemSpawnTransform() const
+{
+	return IsValid(DeliveryTube)
+		? DeliveryTube->GetItemSpawnTransform()
+		: FTransform(SpawnRotation, SpawnPoint);
 }
 
 void AACD_ShiftManager::StartShift()

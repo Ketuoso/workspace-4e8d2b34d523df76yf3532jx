@@ -286,15 +286,17 @@ void AACD_PlayerController::RequestToolChange(AActor* NewTool)
 	{
 	case EACD_ToolType::Workbench:
 		MoveToTool();
-		MoveItemToInspectionPoint();
+		ReturnItemToCapsule();
 		SetCursorAndInputMode(false);
 		break;
 	case EACD_ToolType::Screen:
 		MoveToTool();
+		ReturnItemToCapsule();
 		SetCursorAndInputMode(true);
 		break;
 	case EACD_ToolType::IncomingReport:
-		SetCursorAndInputMode(false);
+		ReturnItemToCapsule();
+		SetCursorAndInputMode(true);
 		break;
 	case EACD_ToolType::Lamp:
 	case EACD_ToolType::Scales:
@@ -339,6 +341,21 @@ void AACD_PlayerController::MoveItemToInspectionPoint()
 	IACD_Interactable::Execute_MoveItemToLocation(Item, TargetLocation, TargetRotation);
 }
 
+void AACD_PlayerController::ReturnItemToCapsule()
+{
+	AACD_ItemBase* Item = ShiftManager ? ShiftManager->GetCurrentItem() : nullptr;
+	if (!IsValid(Item) || !ShiftManager)
+	{
+		return;
+	}
+
+	const FTransform SpawnTransform = ShiftManager->GetItemSpawnTransform();
+	IACD_Interactable::Execute_MoveItemToLocation(
+		Item,
+		SpawnTransform.GetLocation(),
+		SpawnTransform.GetRotation().Rotator());
+}
+
 void AACD_PlayerController::SetCursorAndInputMode(bool bShowCursor)
 {
 	SetShowMouseCursor(bShowCursor);
@@ -366,7 +383,8 @@ void AACD_PlayerController::UpdateCurrentToolPrompt()
 {
 	const bool bIsManagedTool = CurrentToolIndex != INDEX_NONE;
 	const bool bNeedsExitPrompt = CurrentToolType != EACD_ToolType::Workbench
-		&& CurrentToolType != EACD_ToolType::Screen;
+		&& CurrentToolType != EACD_ToolType::Screen
+		&& CurrentToolType != EACD_ToolType::IncomingReport;
 
 	if (!CanUseTools() || !bIsManagedTool || !bNeedsExitPrompt)
 	{

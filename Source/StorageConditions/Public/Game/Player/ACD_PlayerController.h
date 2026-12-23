@@ -72,6 +72,7 @@ private:
 
 	void MoveToTool();
 	void MoveItemToInspectionPoint();
+	void ReturnItemToCapsule();
 	void SetCursorAndInputMode(bool bShowCursor);
 
 	AACD_PlayerHUD* GetPlayerHUD() const;
