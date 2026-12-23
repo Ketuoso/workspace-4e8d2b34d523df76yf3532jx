@@ -4,12 +4,7 @@
 #include "Components/ArrowComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Blueprint/UserWidget.h"
-#include "Engine/World.h"
-#include "Game/Core/ACD_LevelGameMode.h"
-#include "Game/Items/ACD_ItemBase.h"
-#include "Game/Managers/ACD_ShiftManager.h"
 #include "Game/Player/ACD_PlayerController.h"
-#include "Game/UI/ACD_IncomingReportInterface.h"
 
 AACD_ToolBase::AACD_ToolBase()
 {
@@ -56,8 +51,6 @@ FText AACD_ToolBase::GetToolDisplayName() const
 		return NSLOCTEXT("ACD_Tool", "WorkbenchName", "Рабочий стол");
 	case EACD_ToolType::Screen:
 		return NSLOCTEXT("ACD_Tool", "ScreenName", "Компьютер");
-	case EACD_ToolType::IncomingReport:
-		return NSLOCTEXT("ACD_Tool", "IncomingReportName", "Документация");
 	case EACD_ToolType::Lamp:
 		return NSLOCTEXT("ACD_Tool", "LampName", "Лампа");
 	case EACD_ToolType::Scales:
@@ -69,27 +62,7 @@ FText AACD_ToolBase::GetToolDisplayName() const
 
 void AACD_ToolBase::Activated_Implementation(AACD_PlayerController* Interactor)
 {
-	if (!Interactor)
-	{
-		return;
-	}
-
-	switch (ToolType)
-	{
-	case EACD_ToolType::Screen:
-		CreateScreenWidget(Interactor);
-		break;
-	case EACD_ToolType::IncomingReport:
-		CreateIncomingReportWidget(Interactor);
-		break;
-	default:
-		break;
-	}
-}
-
-void AACD_ToolBase::CreateScreenWidget(AACD_PlayerController* Interactor)
-{
-	if (ScreenWidget || !ScreenWidgetClass)
+	if (ToolType != EACD_ToolType::Screen || ScreenWidget || !ScreenWidgetClass || !Interactor)
 	{
 		return;
 	}
@@ -101,56 +74,12 @@ void AACD_ToolBase::CreateScreenWidget(AACD_PlayerController* Interactor)
 	}
 }
 
-void AACD_ToolBase::CreateIncomingReportWidget(AACD_PlayerController* Interactor)
-{
-	if (IncomingReportWidget || !IncomingReportWidgetClass)
-	{
-		return;
-	}
-
-	IncomingReportWidget = CreateWidget<UUserWidget>(Interactor, IncomingReportWidgetClass);
-	if (!IncomingReportWidget)
-	{
-		return;
-	}
-
-	FACD_InspectorProfile InspectorProfile;
-	AACD_LevelGameMode* LevelGameMode = GetWorld() ? Cast<AACD_LevelGameMode>(GetWorld()->GetAuthGameMode()) : nullptr;
-	if (LevelGameMode)
-	{
-		AACD_ShiftManager* ShiftManager = LevelGameMode->GetShiftManager();
-		const AACD_ItemBase* CurrentItem = ShiftManager ? ShiftManager->GetCurrentItem() : nullptr;
-		if (IsValid(CurrentItem))
-		{
-			InspectorProfile = CurrentItem->GetInspectorProfile();
-		}
-	}
-
-	if (IncomingReportWidget->Implements<UACD_IncomingReportInterface>())
-	{
-		// Передаём профиль до AddToViewport, чтобы виджет успел подготовить поля при Construct.
-		IACD_IncomingReportInterface::Execute_SetInspectorProfile(IncomingReportWidget, InspectorProfile);
-	}
-	else
-	{
-		UE_LOG(LogTemp, Warning, TEXT("AACD_ToolBase: WBP_IncomingReport should implement ACD_IncomingReportInterface."));
-	}
-
-	IncomingReportWidget->AddToViewport(10);
-}
-
 void AACD_ToolBase::Deactivated_Implementation(AACD_PlayerController* Interactor)
 {
 	if (ScreenWidget)
 	{
 		ScreenWidget->RemoveFromParent();
 		ScreenWidget = nullptr;
-	}
-
-	if (IncomingReportWidget)
-	{
-		IncomingReportWidget->RemoveFromParent();
-		IncomingReportWidget = nullptr;
 	}
 }
 

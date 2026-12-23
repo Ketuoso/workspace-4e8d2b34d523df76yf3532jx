@@ -60,22 +60,11 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UArrowComponent> ArrowDirection = nullptr;
 
-	// Для Screen назначить WBP_Screen / WBP_ScreenWidget.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	TSubclassOf<UUserWidget> ScreenWidgetClass;
-
-	// Для IncomingReport назначить WBP_IncomingReport.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
-	TSubclassOf<UUserWidget> IncomingReportWidgetClass;
 
 private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> ScreenWidget = nullptr;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UUserWidget> IncomingReportWidget = nullptr;
-
-	void CreateScreenWidget(AACD_PlayerController* Interactor);
-	void CreateIncomingReportWidget(AACD_PlayerController* Interactor);
 };

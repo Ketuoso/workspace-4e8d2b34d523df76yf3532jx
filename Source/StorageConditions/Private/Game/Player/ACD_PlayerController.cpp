@@ -5,6 +5,7 @@
 #include "EnhancedInputComponent.h"
 #include "Game/Core/ACD_LevelGameMode.h"
 #include "Game/Core/Interface/ACD_Interactable.h"
+#include "Game/Interaction/ACD_IncomingReport.h"
 #include "Game/Items/ACD_ItemBase.h"
 #include "Game/Managers/ACD_ShiftManager.h"
 #include "Game/Managers/ACD_ToolManager.h"
@@ -48,6 +49,12 @@ void AACD_PlayerController::BeginPlay()
 
 void AACD_PlayerController::ExitCurrentTool()
 {
+	if (IsValid(ActiveIncomingReport))
+	{
+		CloseIncomingReport();
+		return;
+	}
+
 	if (CurrentToolType == EACD_ToolType::None
 		|| CurrentToolType == EACD_ToolType::Workbench
 		|| !CanUseTools())
@@ -76,8 +83,53 @@ void AACD_PlayerController::ConfirmCurrentItemSubmission()
 	ShiftManager->SubmitCurrentItem();
 }
 
+void AACD_PlayerController::CloseIncomingReport()
+{
+	if (IsValid(ActiveIncomingReport))
+	{
+		ActiveIncomingReport->CloseReport();
+	}
+	else
+	{
+		ActiveIncomingReport = nullptr;
+	}
+}
+
+void AACD_PlayerController::NotifyIncomingReportOpened(AACD_IncomingReport* Report)
+{
+	if (!IsValid(Report))
+	{
+		return;
+	}
+
+	if (IsValid(ActiveIncomingReport) && ActiveIncomingReport != Report)
+	{
+		ActiveIncomingReport->CloseReport();
+	}
+
+	ActiveIncomingReport = Report;
+	ClearFocusedActor();
+	SetCursorAndInputMode(true);
+	UpdateHUDToolNavigation();
+}
+
+void AACD_PlayerController::NotifyIncomingReportClosed(AACD_IncomingReport* Report)
+{
+	if (ActiveIncomingReport != Report)
+	{
+		return;
+	}
+
+	ActiveIncomingReport = nullptr;
+	SetCursorAndInputMode(false);
+	ClearFocusedActor();
+	UpdateHUDToolNavigation();
+}
+
 void AACD_PlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	CloseIncomingReport();
+
 	if (InputMappingContext)
 	{
 		if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
@@ -138,7 +190,7 @@ void AACD_PlayerController::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 
 	// Вне Workbench трейс не нужен: меш предмета не должен перехватывать взаимодействие.
-	if (CurrentToolType == EACD_ToolType::Workbench)
+	if (CurrentToolType == EACD_ToolType::Workbench && !IsValid(ActiveIncomingReport))
 	{
 		Trace();
 	}
@@ -294,10 +346,6 @@ void AACD_PlayerController::RequestToolChange(AActor* NewTool)
 		ReturnItemToCapsule();
 		SetCursorAndInputMode(true);
 		break;
-	case EACD_ToolType::IncomingReport:
-		ReturnItemToCapsule();
-		SetCursorAndInputMode(true);
-		break;
 	case EACD_ToolType::Lamp:
 	case EACD_ToolType::Scales:
 		MoveToTool();
@@ -383,8 +431,7 @@ void AACD_PlayerController::UpdateCurrentToolPrompt()
 {
 	const bool bIsManagedTool = CurrentToolIndex != INDEX_NONE;
 	const bool bNeedsExitPrompt = CurrentToolType != EACD_ToolType::Workbench
-		&& CurrentToolType != EACD_ToolType::Screen
-		&& CurrentToolType != EACD_ToolType::IncomingReport;
+		&& CurrentToolType != EACD_ToolType::Screen;
 
 	if (!CanUseTools() || !bIsManagedTool || !bNeedsExitPrompt)
 	{
@@ -445,11 +492,17 @@ bool AACD_PlayerController::CanUseTools() const
 
 bool AACD_PlayerController::CanSwitchTool() const
 {
-	return CanUseTools();
+	return CanUseTools() && !IsValid(ActiveIncomingReport);
 }
 
 void AACD_PlayerController::Interact()
 {
+	if (IsValid(ActiveIncomingReport))
+	{
+		CloseIncomingReport();
+		return;
+	}
+
 	if (CurrentToolType != EACD_ToolType::None && CurrentToolType != EACD_ToolType::Workbench)
 	{
 		ExitCurrentTool();
@@ -476,6 +529,11 @@ void AACD_PlayerController::Interact()
 
 void AACD_PlayerController::HandleMouseMove(const FInputActionValue& InputActionValue)
 {
+	if (IsValid(ActiveIncomingReport))
+	{
+		return;
+	}
+
 	const FVector2D ActionValue = InputActionValue.Get<FVector2D>();
 
 	if (bIsInspectingItem)
@@ -497,6 +555,12 @@ void AACD_PlayerController::HandleMouseMove(const FInputActionValue& InputAction
 
 void AACD_PlayerController::SelectNextTool()
 {
+	if (IsValid(ActiveIncomingReport))
+	{
+		CloseIncomingReport();
+		return;
+	}
+
 	if (!CanSwitchTool() || !ToolManager)
 	{
 		return;
@@ -513,6 +577,12 @@ void AACD_PlayerController::SelectNextTool()
 
 void AACD_PlayerController::SelectPreviousTool()
 {
+	if (IsValid(ActiveIncomingReport))
+	{
+		CloseIncomingReport();
+		return;
+	}
+
 	if (!CanSwitchTool() || !ToolManager)
 	{
 		return;
@@ -539,6 +609,11 @@ void AACD_PlayerController::StopItemInspection()
 
 void AACD_PlayerController::HandleShiftStateChanged(EACD_ShiftState NewState)
 {
+	if (IsValid(ActiveIncomingReport) && !CanUseTools())
+	{
+		CloseIncomingReport();
+	}
+
 	ClearFocusedActor();
 	UpdateCurrentToolPrompt();
 	UpdateHUDToolNavigation();

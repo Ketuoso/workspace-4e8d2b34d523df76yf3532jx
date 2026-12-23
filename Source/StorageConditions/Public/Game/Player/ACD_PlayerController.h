@@ -10,6 +10,7 @@
 class UInputAction;
 class UInputMappingContext;
 class AACD_PlayerHUD;
+class AACD_IncomingReport;
 class AACD_ShiftManager;
 class AACD_ToolManager;
 class AACD_PlayerCharacter;
@@ -31,6 +32,13 @@ public:
 	// Кнопка «Подтвердить отправку» в WBP_ScreenWidget.
 	UFUNCTION(BlueprintCallable, Category = "Shift")
 	void ConfirmCurrentItemSubmission();
+
+	// Используется кнопкой закрытия WBP_IncomingReport и клавишей E.
+	UFUNCTION(BlueprintCallable, Category = "UI")
+	void CloseIncomingReport();
+
+	void NotifyIncomingReportOpened(AACD_IncomingReport* Report);
+	void NotifyIncomingReportClosed(AACD_IncomingReport* Report);
 
 protected:
 
@@ -110,6 +118,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<AACD_PlayerCharacter> ControlledCharacter = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AACD_IncomingReport> ActiveIncomingReport = nullptr;
 
 	int32 CurrentToolIndex = INDEX_NONE;
 	bool bIsInspectingItem = false;
