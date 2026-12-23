@@ -105,12 +105,34 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Shift", meta = (ClampMin = "1"))
 	int32 MaxItemsPerShift = 3;
 
+	UPROPERTY(EditAnywhere, Category = "Document")
+	FString RegistrationPrefix = TEXT("ПК-07");
+
+	UPROPERTY(EditAnywhere, Category = "Document", meta = (ClampMin = "0"))
+	int32 NextRegistrationNumber = 418;
+
+	UPROPERTY(EditAnywhere, Category = "Document", meta = (ClampMin = "1"))
+	int32 CurrentShiftNumber = 1;
+
+	UPROPERTY(EditAnywhere, Category = "Document")
+	FText FormCode;
+
+	UPROPERTY(EditAnywhere, Category = "Document")
+	FText DestinationDepartment;
+
+	UPROPERTY(EditAnywhere, Category = "Document")
+	FText DefaultSeizureDate;
+
+	UPROPERTY(EditAnywhere, Category = "Document")
+	FText DefaultInspectionDate;
+
 	void SetShiftState(EACD_ShiftState NewState);
 	bool CreateShiftItems();
 	bool SpawnCurrentItem();
 	void BeginCurrentItemDelivery();
 	void AdvanceToNextItem();
 	bool AssignRandomInspectorProfile();
+	void BuildIncomingReportData();
 
 	UFUNCTION()
 	void HandleArrivalCompleted();
