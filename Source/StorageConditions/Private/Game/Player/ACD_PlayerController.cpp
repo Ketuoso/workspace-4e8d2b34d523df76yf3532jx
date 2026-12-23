@@ -9,6 +9,8 @@
 #include "Game/Managers/ACD_ShiftManager.h"
 #include "Game/Managers/ACD_ToolManager.h"
 #include "Game/Player/ACD_PlayerCharacter.h"
+#include "Game/Tools/ACD_ToolBase.h"
+#include "Game/UI/ACD_PlayerHUD.h"
 
 AACD_PlayerController::AACD_PlayerController()
 {
@@ -39,8 +41,10 @@ void AACD_PlayerController::BeginPlay()
 	}
 
 	SetCursorAndInputMode(false);
+	InitializePlayerHUD();
 	InitializeDependencies();
 	RequestToolChange(Workbench);
+	UpdateHUDToolNavigation();
 }
 
 void AACD_PlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -53,9 +57,20 @@ void AACD_PlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		}
 	}
 
+	if (ShiftManager)
+	{
+		ShiftManager->OnShiftStateChanged.RemoveDynamic(this, &AACD_PlayerController::HandleShiftStateChanged);
+	}
+
 	if (IsValid(CurrentTool))
 	{
 		IACD_Interactable::Execute_Deactivated(CurrentTool, this);
+	}
+
+	if (PlayerHUD)
+	{
+		PlayerHUD->RemoveFromParent();
+		PlayerHUD = nullptr;
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -114,7 +129,11 @@ void AACD_PlayerController::InitializeDependencies()
 	ToolManager = LevelGameMode->GetToolManager();
 	Workbench = ToolManager ? ToolManager->GetToolByIndex(0) : nullptr;
 
-	if (!ShiftManager)
+	if (ShiftManager)
+	{
+		ShiftManager->OnShiftStateChanged.AddDynamic(this, &AACD_PlayerController::HandleShiftStateChanged);
+	}
+	else
 	{
 		UE_LOG(LogTemp, Error, TEXT("AACD_PlayerController: ShiftManager was not found in the level."));
 	}
@@ -122,6 +141,21 @@ void AACD_PlayerController::InitializeDependencies()
 	if (!ToolManager)
 	{
 		UE_LOG(LogTemp, Error, TEXT("AACD_PlayerController: ToolManager was not found in the level."));
+	}
+}
+
+void AACD_PlayerController::InitializePlayerHUD()
+{
+	if (!PlayerHUDClass)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("AACD_PlayerController: PlayerHUDClass is not assigned."));
+		return;
+	}
+
+	PlayerHUD = CreateWidget<UACD_PlayerHUD>(this, PlayerHUDClass);
+	if (PlayerHUD)
+	{
+		PlayerHUD->AddToViewport(0);
 	}
 }
 
@@ -178,14 +212,29 @@ void AACD_PlayerController::Trace()
 
 	FocusedActor = HitActor;
 	InteractionPrompt = IACD_Interactable::Execute_GetInteractionText(FocusedActor, this);
-	// TODO(HUD): показать InteractionPrompt. Очистка происходит в ClearFocusedActor.
+
+	if (FocusedActor == CurrentTool && CurrentToolType != EACD_ToolType::Workbench)
+	{
+		InteractionPrompt = NSLOCTEXT("ACD_Interaction", "ExitTool", "Вернуться к рабочему столу");
+	}
+
+	if (PlayerHUD)
+	{
+		PlayerHUD->OnInteractionTextChanged(InteractionPrompt);
+	}
 }
 
 void AACD_PlayerController::ClearFocusedActor()
 {
+	const bool bHadInteraction = IsValid(FocusedActor) || !InteractionPrompt.IsEmpty();
+
 	FocusedActor = nullptr;
 	InteractionPrompt = FText::GetEmpty();
-	// TODO(HUD): скрыть InteractionPrompt.
+
+	if (bHadInteraction && PlayerHUD)
+	{
+		PlayerHUD->OnInteractionTextChanged(FText::GetEmpty());
+	}
 }
 
 void AACD_PlayerController::RequestToolChange(AActor* NewTool)
@@ -220,7 +269,7 @@ void AACD_PlayerController::RequestToolChange(AActor* NewTool)
 
 	CurrentTool = NewTool;
 	CurrentToolType = NewToolType;
-	CurrentToolIndex = ToolManager ? ToolManager->GetToolIndex(CurrentTool) : 0;
+	CurrentToolIndex = ToolManager ? ToolManager->GetToolIndex(CurrentTool) : INDEX_NONE;
 
 	switch (CurrentToolType)
 	{
@@ -234,6 +283,7 @@ void AACD_PlayerController::RequestToolChange(AActor* NewTool)
 		SetCursorAndInputMode(true);
 		break;
 	case EACD_ToolType::IncomingReport:
+		SetCursorAndInputMode(false);
 		break;
 	case EACD_ToolType::Lamp:
 	case EACD_ToolType::Scales:
@@ -246,7 +296,8 @@ void AACD_PlayerController::RequestToolChange(AActor* NewTool)
 	}
 
 	IACD_Interactable::Execute_Activated(CurrentTool, this);
-	// TODO(HUD): обновить подсказки NextTool / PreviousTool.
+	ClearFocusedActor();
+	UpdateHUDToolNavigation();
 }
 
 void AACD_PlayerController::MoveToTool()
@@ -294,6 +345,43 @@ void AACD_PlayerController::SetCursorAndInputMode(bool bShowCursor)
 	}
 }
 
+void AACD_PlayerController::UpdateHUDToolNavigation()
+{
+	if (!PlayerHUD)
+	{
+		return;
+	}
+
+	AActor* PreviousTool = nullptr;
+	AActor* NextTool = nullptr;
+
+	if (ToolManager)
+	{
+		if (CurrentToolIndex == INDEX_NONE)
+		{
+			PreviousTool = Workbench;
+			NextTool = Workbench;
+		}
+		else
+		{
+			PreviousTool = ToolManager->GetPreviousTool(CurrentToolIndex);
+			NextTool = ToolManager->GetNextTool(CurrentToolIndex);
+		}
+	}
+
+	PlayerHUD->OnToolNavigationChanged(
+		GetToolName(PreviousTool),
+		GetToolName(CurrentTool),
+		GetToolName(NextTool),
+		CanSwitchTool() && ToolManager != nullptr);
+}
+
+FText AACD_PlayerController::GetToolName(const AActor* Tool) const
+{
+	const AACD_ToolBase* ToolBase = Cast<AACD_ToolBase>(Tool);
+	return ToolBase ? ToolBase->GetToolDisplayName() : FText::GetEmpty();
+}
+
 bool AACD_PlayerController::CanUseTools() const
 {
 	return ShiftManager
@@ -303,22 +391,22 @@ bool AACD_PlayerController::CanUseTools() const
 
 bool AACD_PlayerController::CanSwitchTool() const
 {
-	return CanUseTools()
-		&& CurrentToolType != EACD_ToolType::IncomingReport
-		&& CurrentToolType != EACD_ToolType::Screen;
+	return CanUseTools();
 }
 
 void AACD_PlayerController::Interact()
 {
+	// Повторное E на текущем инструменте или E без новой цели возвращает на Workbench.
+	if (CurrentToolType != EACD_ToolType::None
+		&& CurrentToolType != EACD_ToolType::Workbench
+		&& (!IsValid(FocusedActor) || FocusedActor == CurrentTool))
+	{
+		RequestToolChange(Workbench);
+		return;
+	}
+
 	if (IsValid(FocusedActor))
 	{
-		if (FocusedActor == CurrentTool
-			&& (CurrentToolType == EACD_ToolType::Screen || CurrentToolType == EACD_ToolType::IncomingReport))
-		{
-			RequestToolChange(Workbench);
-			return;
-		}
-
 		const EACD_ToolType RequestedToolType = IACD_Interactable::Execute_GetToolType(FocusedActor);
 		if (RequestedToolType == EACD_ToolType::None)
 		{
@@ -358,18 +446,34 @@ void AACD_PlayerController::HandleMouseMove(const FInputActionValue& InputAction
 
 void AACD_PlayerController::SelectNextTool()
 {
-	if (CanSwitchTool() && ToolManager)
+	if (!CanSwitchTool() || !ToolManager)
 	{
-		RequestToolChange(ToolManager->GetNextTool(CurrentToolIndex));
+		return;
 	}
+
+	if (CurrentToolIndex == INDEX_NONE)
+	{
+		RequestToolChange(Workbench);
+		return;
+	}
+
+	RequestToolChange(ToolManager->GetNextTool(CurrentToolIndex));
 }
 
 void AACD_PlayerController::SelectPreviousTool()
 {
-	if (CanSwitchTool() && ToolManager)
+	if (!CanSwitchTool() || !ToolManager)
 	{
-		RequestToolChange(ToolManager->GetPreviousTool(CurrentToolIndex));
+		return;
 	}
+
+	if (CurrentToolIndex == INDEX_NONE)
+	{
+		RequestToolChange(Workbench);
+		return;
+	}
+
+	RequestToolChange(ToolManager->GetPreviousTool(CurrentToolIndex));
 }
 
 void AACD_PlayerController::StartItemInspection()
@@ -380,4 +484,10 @@ void AACD_PlayerController::StartItemInspection()
 void AACD_PlayerController::StopItemInspection()
 {
 	bIsInspectingItem = false;
+}
+
+void AACD_PlayerController::HandleShiftStateChanged(EACD_ShiftState NewState)
+{
+	ClearFocusedActor();
+	UpdateHUDToolNavigation();
 }

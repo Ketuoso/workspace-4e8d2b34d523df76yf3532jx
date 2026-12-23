@@ -38,6 +38,30 @@ FText AACD_ToolBase::GetInteractionText_Implementation(AACD_PlayerController* In
 	return InteractionText;
 }
 
+FText AACD_ToolBase::GetToolDisplayName() const
+{
+	if (!ToolDisplayName.IsEmpty())
+	{
+		return ToolDisplayName;
+	}
+
+	switch (ToolType)
+	{
+	case EACD_ToolType::Workbench:
+		return NSLOCTEXT("ACD_Tool", "WorkbenchName", "Рабочий стол");
+	case EACD_ToolType::Screen:
+		return NSLOCTEXT("ACD_Tool", "ScreenName", "Компьютер");
+	case EACD_ToolType::IncomingReport:
+		return NSLOCTEXT("ACD_Tool", "IncomingReportName", "Документация");
+	case EACD_ToolType::Lamp:
+		return NSLOCTEXT("ACD_Tool", "LampName", "Лампа");
+	case EACD_ToolType::Scales:
+		return NSLOCTEXT("ACD_Tool", "ScalesName", "Весы");
+	default:
+		return FText::GetEmpty();
+	}
+}
+
 void AACD_ToolBase::Activated_Implementation(AACD_PlayerController* Interactor)
 {
 	if (ToolType != EACD_ToolType::Screen || ScreenWidget || !ScreenWidgetClass || !Interactor)
@@ -48,7 +72,7 @@ void AACD_ToolBase::Activated_Implementation(AACD_PlayerController* Interactor)
 	ScreenWidget = CreateWidget<UUserWidget>(Interactor, ScreenWidgetClass);
 	if (ScreenWidget)
 	{
-		ScreenWidget->AddToViewport();
+		ScreenWidget->AddToViewport(10);
 	}
 }
 

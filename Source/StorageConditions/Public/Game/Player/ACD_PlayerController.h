@@ -9,6 +9,7 @@
 
 class UInputAction;
 class UInputMappingContext;
+class UACD_PlayerHUD;
 class AACD_ShiftManager;
 class AACD_ToolManager;
 class AACD_PlayerCharacter;
@@ -48,6 +49,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> InputMappingContext = nullptr;
 
+	// Назначить WBP_PlayerHUD, родителем которого должен быть ACD_PlayerHUD.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
+	TSubclassOf<UACD_PlayerHUD> PlayerHUDClass;
+
 private:
 
 	UPROPERTY(BlueprintReadOnly, Category = "Interaction", meta = (AllowPrivateAccess = "true"))
@@ -56,7 +61,11 @@ private:
 	UPROPERTY(BlueprintReadOnly, Category = "Tools", meta = (AllowPrivateAccess = "true"))
 	EACD_ToolType CurrentToolType = EACD_ToolType::None;
 
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "UI", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UACD_PlayerHUD> PlayerHUD = nullptr;
+
 	void InitializeDependencies();
+	void InitializePlayerHUD();
 	void Trace();
 	void ClearFocusedActor();
 	void RequestToolChange(AActor* NewTool);
@@ -64,6 +73,9 @@ private:
 	void MoveToTool();
 	void MoveItemToInspectionPoint();
 	void SetCursorAndInputMode(bool bShowCursor);
+
+	void UpdateHUDToolNavigation();
+	FText GetToolName(const AActor* Tool) const;
 
 	bool CanUseTools() const;
 	bool CanSwitchTool() const;
@@ -74,6 +86,9 @@ private:
 	void SelectPreviousTool();
 	void StartItemInspection();
 	void StopItemInspection();
+
+	UFUNCTION()
+	void HandleShiftStateChanged(EACD_ShiftState NewState);
 
 	UPROPERTY(Transient)
 	TObjectPtr<AActor> FocusedActor = nullptr;
@@ -93,6 +108,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<AACD_PlayerCharacter> ControlledCharacter = nullptr;
 
-	int32 CurrentToolIndex = 0;
+	int32 CurrentToolIndex = INDEX_NONE;
 	bool bIsInspectingItem = false;
 };
