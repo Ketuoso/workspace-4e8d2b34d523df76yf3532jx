@@ -3,11 +3,10 @@
 
 #include "CoreMinimal.h"
 #include "UObject/Interface.h"
+#include "Game/Data/Enums/ACD_ToolType.h"
 #include "ACD_Interactable.generated.h"
 
 class AACD_PlayerController;
-
-class UACD_ToolType;
 
 UINTERFACE(MinimalAPI)
 class UACD_Interactable : public UInterface
@@ -24,16 +23,39 @@ class STORAGECONDITIONS_API IACD_Interactable
 
 public:
 
-	UFUNCTION(BlueprintNativeEvent, BlueprintCallable) void Interact(AACD_PlayerController* Interactor);
-	UFUNCTION(BlueprintNativeEvent, BlueprintCallable) bool CanInteract(AACD_PlayerController* Interactor);
-	UFUNCTION(BlueprintNativeEvent, BlueprintCallable) FText GetInteractionText(AACD_PlayerController* Interactor);
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
+	void Interact(AACD_PlayerController* Interactor);
+	virtual void Interact_Implementation(AACD_PlayerController* Interactor);
 
-	UFUNCTION(BlueprintNativeEvent, BlueprintCallable) void GetInspectorPoint(FVector& OutTargetLocation, FRotator& OutTargetRotation);
-	UFUNCTION(BlueprintNativeEvent, BlueprintCallable) void GetInspectionPoint(FVector& OutTargetLocation, FRotator& OutTargetRotation);
-	UFUNCTION(BlueprintNativeEvent, BlueprintCallable) void MoveItemToLocation(FVector TargetLocation, FRotator TargetRotation);
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
+	bool CanInteract(AACD_PlayerController* Interactor);
+	virtual bool CanInteract_Implementation(AACD_PlayerController* Interactor);
 
-	UFUNCTION(BlueprintNativeEvent, BlueprintCallable) void Activated(AACD_PlayerController* Interactor);
-	UFUNCTION(BlueprintNativeEvent, BlueprintCallable) void Deactivated(AACD_PlayerController* Interactor);
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
+	FText GetInteractionText(AACD_PlayerController* Interactor);
+	virtual FText GetInteractionText_Implementation(AACD_PlayerController* Interactor);
 
-	UFUNCTION(BlueprintNativeEvent, BlueprintCallable) EACD_ToolType GetToolType();
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
+	void GetInspectorPoint(FVector& OutTargetLocation, FRotator& OutTargetRotation);
+	virtual void GetInspectorPoint_Implementation(FVector& OutTargetLocation, FRotator& OutTargetRotation);
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
+	void GetInspectionPoint(FVector& OutTargetLocation, FRotator& OutTargetRotation);
+	virtual void GetInspectionPoint_Implementation(FVector& OutTargetLocation, FRotator& OutTargetRotation);
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
+	void MoveItemToLocation(FVector TargetLocation, FRotator TargetRotation);
+	virtual void MoveItemToLocation_Implementation(FVector TargetLocation, FRotator TargetRotation);
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
+	void Activated(AACD_PlayerController* Interactor);
+	virtual void Activated_Implementation(AACD_PlayerController* Interactor);
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
+	void Deactivated(AACD_PlayerController* Interactor);
+	virtual void Deactivated_Implementation(AACD_PlayerController* Interactor);
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
+	EACD_ToolType GetToolType();
+	virtual EACD_ToolType GetToolType_Implementation();
 };

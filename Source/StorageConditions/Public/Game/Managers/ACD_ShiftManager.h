@@ -4,59 +4,114 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Game/Data/ACD_GameData.h"
 #include "ACD_ShiftManager.generated.h"
 
 class AACD_ItemBase;
+class AACD_PneumaticTube;
 
 UENUM(BlueprintType)
 enum class EACD_ShiftState : uint8
 {
-	None, // Стадия смены не назначена
-	NotStarted, // Предмета нет. Доступна только кнопка «Начать смену».
-	ItemProgressing, // Предмет получен. Доступны инструменты, документация и ПК.
-	ItemTransition, // Отчёт отправлен, старый предмет удаляется, пневмотруба доставляет следующий. Все взаимодействия временно заблокированы.
-	ReadyToFinish, // Все три предмета обработаны. Доступна только кнопка «Завершить смену».
-	Finished // Смена закрыта. Рабочие взаимодействия отключены, показан итог.
+	None,
+	NotStarted,
+	ItemProcessing,
+	ItemTransition,
+	ReadyToFinish,
+	Finished
 };
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FACD_OnShiftStateChanged, EACD_ShiftState, NewState);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FACD_OnCurrentItemChanged, AACD_ItemBase*, NewItem);
 
 UCLASS()
 class STORAGECONDITIONS_API AACD_ShiftManager : public AActor
 {
 	GENERATED_BODY()
-	
-public:	
+
+public:
 
 	AACD_ShiftManager();
 
-	EACD_ShiftState GetShiftState() { return CurrentShiftState; }
-	AACD_ItemBase* GetCurrentItem() { return CurrentItem; }
-	FVector GetSpawnPoint() { return SpawnPoint; }
+	UFUNCTION(BlueprintPure, Category = "Shift")
+	EACD_ShiftState GetShiftState() const { return CurrentShiftState; }
+
+	UFUNCTION(BlueprintPure, Category = "Shift")
+	AACD_ItemBase* GetCurrentItem() const { return CurrentItem; }
+
+	UFUNCTION(BlueprintPure, Category = "Shift")
+	FVector GetSpawnPoint() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Shift")
+	void StartShift();
+
+	UFUNCTION(BlueprintCallable, Category = "Shift")
+	void SubmitCurrentItem();
+
+	UFUNCTION(BlueprintCallable, Category = "Shift")
+	void FinishShift();
+
+	UFUNCTION(BlueprintCallable, Category = "Shift")
+	void RestartLevel();
+
+	UPROPERTY(BlueprintAssignable, Category = "Shift")
+	FACD_OnShiftStateChanged OnShiftStateChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "Shift")
+	FACD_OnCurrentItemChanged OnCurrentItemChanged;
 
 protected:
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift", meta = (AllowPrivateAccess = "true"))
 	EACD_ShiftState CurrentShiftState = EACD_ShiftState::NotStarted;
-	AACD_ItemBase* CurrentItem = nullptr;
 
-	FVector SpawnPoint = FVector::ZeroVector;
-	int32 CountRowsInTable = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<AACD_ItemBase> CurrentItem = nullptr;
+
+	UPROPERTY(VisibleAnywhere, Category = "Shift")
 	int32 CurrentItemIndex = 0;
 
-	// TArray<SACD_AnomalyData> ShiftItems; предметы текущей смены
+	UPROPERTY(Transient)
+	TArray<FACD_AnomalyData> ShiftItems;
 
-	UPROPERTY(EditAnywhere) TObjectPtr<UDataTable> AnomalyData;
-	UPROPERTY(EditAnywhere) TObjectPtr<UDataTable> ProfileData;
-	UPROPERTY(EditAnywhere) int32 MaxCountItemsShift;
+	// Если не назначена, менеджер найдёт первую пневмотрубу на уровне.
+	UPROPERTY(EditAnywhere, Category = "References")
+	TObjectPtr<AACD_PneumaticTube> DeliveryTube = nullptr;
 
-	void ShiftManagerChange(EACD_ShiftState NewState);
+	UPROPERTY(EditAnywhere, Category = "Data")
+	TObjectPtr<UDataTable> AnomalyData = nullptr;
 
-	void CreateShiftItems();
-	void SpawnItem();
-	void SpawnNextItemShift();
+	UPROPERTY(EditAnywhere, Category = "Data")
+	TObjectPtr<UDataTable> InspectorData = nullptr;
 
-	void BuildProfileInspector();
+	UPROPERTY(EditDefaultsOnly, Category = "Spawn")
+	TSubclassOf<AACD_ItemBase> ItemClass;
 
+	// Используются только как запасной вариант, если на уровне нет пневмотрубы.
+	UPROPERTY(EditAnywhere, Category = "Spawn|Fallback")
+	FVector SpawnPoint = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, Category = "Spawn|Fallback")
+	FRotator SpawnRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(EditAnywhere, Category = "Shift", meta = (ClampMin = "1"))
+	int32 MaxItemsPerShift = 3;
+
+	void SetShiftState(EACD_ShiftState NewState);
+	bool CreateShiftItems();
+	bool SpawnCurrentItem();
+	void BeginCurrentItemDelivery();
+	void AdvanceToNextItem();
+	bool AssignRandomInspectorProfile();
+
+	UFUNCTION()
+	void HandleArrivalCompleted();
+
+	UFUNCTION()
+	void HandleDepartureCompleted();
 };

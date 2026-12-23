@@ -1,3 +1,5 @@
+// Ketuoso Games
+
 #pragma once
 
 #include "CoreMinimal.h"
@@ -7,7 +9,7 @@ UENUM(BlueprintType)
 enum class EACD_ToolType : uint8
 {
 	None, // Взаимодействие с обычный обьектом, можно не назначать
-	Workbanch, // Рабочий стол - Базовый инструмент
+	Workbench, // Рабочий стол - Базовый инструмент
 	Screen, // Компьютер - место для внесения данных об осмотре.
 	IncomingReport, // Планшетка - Просмотр документации
 	Lamp, // Лампа - место для осмотра предмета

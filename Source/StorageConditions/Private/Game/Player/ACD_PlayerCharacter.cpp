@@ -1,50 +1,47 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
+// Ketuoso Games
 
 #include "Game/Player/ACD_PlayerCharacter.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Camera/CameraComponent.h"
 
-
-// Sets default values
 AACD_PlayerCharacter::AACD_PlayerCharacter()
 {
-
 	PrimaryActorTick.bCanEverTick = false;
 
-	SpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
+	CameraSpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraSpringArm"));
+	CameraSpringArm->SetupAttachment(GetCapsuleComponent());
+	CameraSpringArm->TargetArmLength = 0.0f;
+	CameraSpringArm->bDoCollisionTest = false;
+
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
-
-	SpringArm->SetupAttachment(GetCapsuleComponent());
-	Camera->SetupAttachment(SpringArm);
-
-
+	Camera->SetupAttachment(CameraSpringArm);
 }
 
 void AACD_PlayerCharacter::MoveToTool(FVector TargetLocation, FRotator TargetRotation)
 {
-	SetActorLocation(TargetLocation);
-	SpringArm->SetRelativeRotation(TargetRotation);
-}
+	SetActorLocation(TargetLocation, false, nullptr, ETeleportType::TeleportPhysics);
 
-void AACD_PlayerCharacter::LookAtRotation(FVector2D ActionValue)
-{
-	if (SpringArm->GetRelativeRotation().Pitch + (ActionValue.Y * 2) <= 80.f && SpringArm->GetRelativeRotation().Pitch + (ActionValue.Y * 2) >= -80.f)
+	if (CameraSpringArm)
 	{
-		SpringArm->SetRelativeRotation(FRotator(ActionValue.Y * 2, ActionValue.X * 2, 0));
-	}
-	else
-	{
-		SpringArm->SetRelativeRotation(FRotator(0, ActionValue.X * 2, 0));
+		// InspectorPoint хранит мировой поворот, поэтому относительный поворот здесь не подходит.
+		CameraSpringArm->SetWorldRotation(TargetRotation);
 	}
 }
 
-
-void AACD_PlayerCharacter::BeginPlay()
+void AACD_PlayerCharacter::AddLookInput(FVector2D ActionValue)
 {
-	Super::BeginPlay();
-	
+	if (!CameraSpringArm)
+	{
+		return;
+	}
+
+	FRotator NewRotation = CameraSpringArm->GetRelativeRotation();
+	NewRotation.Pitch = FMath::Clamp(NewRotation.Pitch + ActionValue.Y * LookSensitivity, MinPitch, MaxPitch);
+	NewRotation.Yaw += ActionValue.X * LookSensitivity;
+	NewRotation.Roll = 0.0;
+
+	CameraSpringArm->SetRelativeRotation(NewRotation);
 }
 
 

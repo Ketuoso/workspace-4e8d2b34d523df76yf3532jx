@@ -13,20 +13,25 @@ class STORAGECONDITIONS_API AACD_ToolManager : public AActor
 {
 	GENERATED_BODY()
 	
-public:	
+public:
 
 	AACD_ToolManager();
 
-	AActor* GetToolByIndex(int32 IndexTool) { return Tools[IndexTool]; }
-	int32 GetIndexByTool(AActor* InTool) { return Tools.Find(InTool); }
-	AActor* GetNextTool(int32 IndexTool);
-	AActor* GetPreviuosTool(int32 IndexTool);
+	UFUNCTION(BlueprintPure, Category = "Tools")
+	AActor* GetToolByIndex(int32 ToolIndex) const;
 
-protected:
+	UFUNCTION(BlueprintPure, Category = "Tools")
+	int32 GetToolIndex(const AActor* Tool) const;
 
-	virtual void BeginPlay() override;
+	UFUNCTION(BlueprintPure, Category = "Tools")
+	AActor* GetNextTool(int32 CurrentToolIndex) const;
+
+	UFUNCTION(BlueprintPure, Category = "Tools")
+	AActor* GetPreviousTool(int32 CurrentToolIndex) const;
 
 private:
 
-	UPROPERTY(EditAnywhere) TArray<AActor*> Tools;
+	// Первым указывать Workbench: контроллер использует его как базовый инструмент.
+	UPROPERTY(EditAnywhere, Category = "Tools")
+	TArray<TObjectPtr<AActor>> Tools;
 };
