@@ -42,6 +42,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Shift")
 	FVector GetSpawnPoint() const;
 
+	UFUNCTION(BlueprintPure, Category = "Shift")
+	FTransform GetItemSpawnTransform() const;
+
 	UFUNCTION(BlueprintCallable, Category = "Shift")
 	void StartShift();
 

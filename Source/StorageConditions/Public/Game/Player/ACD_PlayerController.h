@@ -8,12 +8,12 @@
 
 class UInputAction;
 class UInputMappingContext;
+class AACD_PlayerHUD;
 class AACD_ShiftManager;
 class AACD_ToolManager;
-
 class AACD_PlayerCharacter;
-
 struct FInputActionValue;
+class AACD_IncomingReport;
 
 /**
  * 
@@ -26,6 +26,21 @@ class STORAGECONDITIONS_API AACD_PlayerController : public APlayerController
 public:
 
 	AACD_PlayerController();
+
+	// Кнопка «Отмена» в WBP_ScreenWidget или любой другой выход из инструмента.
+	UFUNCTION(BlueprintCallable, Category = "Tools")
+	void ExitCurrentTool();
+
+	// Кнопка «Подтвердить отправку» в WBP_ScreenWidget.
+	UFUNCTION(BlueprintCallable, Category = "Shift")
+	void ConfirmCurrentItemSubmission();
+
+	// Используется кнопкой закрытия WBP_IncomingReport и клавишей E.
+	UFUNCTION(BlueprintCallable, Category = "UI")
+	void CloseIncomingReport();
+
+	void NotifyIncomingReportOpened(AACD_IncomingReport* Report);
+	void NotifyIncomingReportClosed(AACD_IncomingReport* Report);
 
 protected:
 
@@ -67,7 +82,13 @@ private:
 
 	void MoveToTool();
 	void MoveItemToInspectionPoint();
+	void ReturnItemToCapsule();
 	void SetCursorAndInputMode(bool bShowCursor);
+
+	AACD_PlayerHUD* GetPlayerHUD() const;
+	void UpdateCurrentToolPrompt();
+	void UpdateHUDToolNavigation();
+	FText GetToolName(const AActor* Tool) const;
 
 	bool CanUseTools() const;
 	bool CanSwitchTool() const;
@@ -78,6 +99,9 @@ private:
 	void SelectPreviousTool();
 	void StartItemInspection();
 	void StopItemInspection();
+
+	UFUNCTION()
+	void HandleShiftStateChanged(EACD_ShiftState NewState);
 
 	UPROPERTY(Transient)
 	TObjectPtr<AActor> FocusedActor = nullptr;
@@ -97,6 +121,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<AACD_PlayerCharacter> ControlledCharacter = nullptr;
 
-	int32 CurrentToolIndex = 0;
+	UPROPERTY(Transient)
+	TObjectPtr<AACD_IncomingReport> ActiveIncomingReport = nullptr;
+
+	int32 CurrentToolIndex = INDEX_NONE;
 	bool bIsInspectingItem = false;
 };

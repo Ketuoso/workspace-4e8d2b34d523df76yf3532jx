@@ -9,6 +9,9 @@
 #include "ACD_ToolBase.generated.h"
 
 class UArrowComponent;
+class USceneComponent;
+class UStaticMeshComponent;
+class UUserWidget;
 
 UCLASS()
 class STORAGECONDITIONS_API AACD_ToolBase : public AActor, public IACD_Interactable
@@ -28,10 +31,17 @@ public:
 	virtual void GetInspectorPoint_Implementation(FVector& OutTargetLocation, FRotator& OutTargetRotation) override;
 	virtual void GetInspectionPoint_Implementation(FVector& OutTargetLocation, FRotator& OutTargetRotation) override;
 
+	UFUNCTION(BlueprintPure, Category = "Tool")
+	FText GetToolDisplayName() const;
+
 protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tool")
 	EACD_ToolType ToolType = EACD_ToolType::None;
+
+	// Короткое название для HUD: «Лампа», «Весы» и т. п.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tool")
+	FText ToolDisplayName;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tool")
 	FText InteractionText;
@@ -53,6 +63,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UArrowComponent> ArrowDirection = nullptr;
 
+	// Для инструмента Screen назначить WBP_Screen. Логика экрана пока не требуется.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	TSubclassOf<UUserWidget> ScreenWidgetClass;
 

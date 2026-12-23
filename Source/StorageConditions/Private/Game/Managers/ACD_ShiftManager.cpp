@@ -48,6 +48,13 @@ FVector AACD_ShiftManager::GetSpawnPoint() const
 	return IsValid(DeliveryTube) ? DeliveryTube->GetItemSpawnTransform().GetLocation() : SpawnPoint;
 }
 
+FTransform AACD_ShiftManager::GetItemSpawnTransform() const
+{
+	return IsValid(DeliveryTube)
+		? DeliveryTube->GetItemSpawnTransform()
+		: FTransform(SpawnRotation, SpawnPoint);
+}
+
 void AACD_ShiftManager::StartShift()
 {
 	if (CurrentShiftState != EACD_ShiftState::NotStarted || !CreateShiftItems())
@@ -71,6 +78,15 @@ void AACD_ShiftManager::SubmitCurrentItem()
 
 	if (DeliveryTube)
 	{
+		// Возвращаем предмет в капсулу до закрытия дверцы и запуска отправки.
+		const FTransform TubeSpawnTransform = DeliveryTube->GetItemSpawnTransform();
+		CurrentItem->SetActorLocationAndRotation(
+			TubeSpawnTransform.GetLocation(),
+			TubeSpawnTransform.GetRotation().Rotator(),
+			false,
+			nullptr,
+			ETeleportType::TeleportPhysics);
+
 		DeliveryTube->PlayDeparture();
 	}
 	else
