@@ -192,7 +192,7 @@ void AACD_PlayerController::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 
 	// Вне Workbench трейс не нужен: меш предмета не должен перехватывать взаимодействие.
-	if (CurrentToolType == EACD_ToolType::Workbench)
+	if (CurrentToolType == EACD_ToolType::Workbench && !IsValid(ActiveIncomingReport))
 	{
 		Trace();
 	}
@@ -211,7 +211,11 @@ void AACD_PlayerController::InitializeDependencies()
 	ToolManager = LevelGameMode->GetToolManager();
 	Workbench = ToolManager ? ToolManager->GetToolByIndex(0) : nullptr;
 
-	if (!ShiftManager)
+	if (ShiftManager)
+	{
+		ShiftManager->OnShiftStateChanged.AddDynamic(this, &AACD_PlayerController::HandleShiftStateChanged);
+	}
+	else
 	{
 		UE_LOG(LogTemp, Error, TEXT("AACD_PlayerController: ShiftManager was not found in the level."));
 	}
@@ -275,7 +279,7 @@ void AACD_PlayerController::Trace()
 
 	FocusedActor = HitActor;
 	InteractionPrompt = IACD_Interactable::Execute_GetInteractionText(FocusedActor, this);
-	
+
 	if (AACD_PlayerHUD* PlayerHUD = GetPlayerHUD())
 	{
 		PlayerHUD->SetInteractionText(InteractionPrompt);
@@ -331,7 +335,7 @@ void AACD_PlayerController::RequestToolChange(AActor* NewTool)
 
 	CurrentTool = NewTool;
 	CurrentToolType = NewToolType;
-	CurrentToolIndex = ToolManager ? ToolManager->GetToolIndex(CurrentTool) : 0;
+	CurrentToolIndex = ToolManager ? ToolManager->GetToolIndex(CurrentTool) : INDEX_NONE;
 
 	switch (CurrentToolType)
 	{
@@ -617,4 +621,3 @@ void AACD_PlayerController::HandleShiftStateChanged(EACD_ShiftState NewState)
 	UpdateCurrentToolPrompt();
 	UpdateHUDToolNavigation();
 }
-

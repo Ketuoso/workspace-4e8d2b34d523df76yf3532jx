@@ -1,6 +1,5 @@
 // Ketuoso Games
 
-
 #include "Game/Items/ACD_ItemBase.h"
 #include "Components/StaticMeshComponent.h"
 
@@ -35,6 +34,11 @@ void AACD_ItemBase::SetInspectorProfile(const FACD_InspectorProfile& NewInspecto
 	InspectorProfile = NewInspectorProfile;
 }
 
+void AACD_ItemBase::SetIncomingReportData(const FACD_IncomingReportData& NewReportData)
+{
+	IncomingReportData = NewReportData;
+}
+
 void AACD_ItemBase::RotateItem(FVector2D ActionValue)
 {
 	const FRotator DeltaRotation(ActionValue.Y * RotationSensitivity, ActionValue.X * RotationSensitivity, 0.0);
@@ -45,6 +49,3 @@ void AACD_ItemBase::MoveItemToLocation_Implementation(FVector TargetLocation, FR
 {
 	SetActorLocationAndRotation(TargetLocation, TargetRotation, false, nullptr, ETeleportType::TeleportPhysics);
 }
-
-
-

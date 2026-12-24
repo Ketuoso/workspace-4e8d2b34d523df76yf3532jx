@@ -1,3 +1,5 @@
+// Ketuoso Games
+
 #pragma once
 
 #include "CoreMinimal.h"
@@ -17,10 +19,16 @@ struct FACD_AnomalyData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item")
 	FText DisplayName;
 
+	// Фактические данные предмета. Могут быть пустыми массивами.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Actual State")
+	TArray<FName> PropertyIDs;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Actual State")
+	TArray<FName> AnomalyIDs;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	TObjectPtr<UStaticMesh> Mesh = nullptr;
 
-	// Смещение визуального меша относительно точки размещения актора.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	FVector MeshOffset = FVector::ZeroVector;
 
@@ -29,6 +37,61 @@ struct FACD_AnomalyData : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	FVector MeshScale = FVector::OneVector;
+
+	// Документированные сведения, а не обязательно истинное состояние предмета.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	FText ObjectDescription;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document")
+	FText DocumentedMass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	FText ExternalSigns;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document")
+	FText InitialAssessment;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	FText SeizureCircumstances;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	TArray<FText> SeizureCircumstanceVariants;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	TArray<FText> PartialSeizureCircumstanceVariants;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document")
+	FText SeizureLocation;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document")
+	FText AnomalyActivity;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	FText AnomalyBasis;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	TArray<FText> AnomalyBasisVariants;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	TArray<FText> NoAnomalyBasisVariants;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	TArray<FText> FalseAnomalyBasisVariants;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	FText InspectorConclusion;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	TArray<FText> InspectorConclusionVariants;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	TArray<FText> IncorrectInspectorConclusionVariants;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document")
+	FText SeizureDate;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document")
+	FText InspectionDate;
 };
 
 USTRUCT(BlueprintType)
@@ -36,7 +99,9 @@ struct FACD_InspectorProfile : public FTableRowBase
 {
 	GENERATED_BODY()
 
-	// Row Name таблицы используется как InspectorID.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Inspector")
+	FName InspectorID = NAME_None;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inspector")
 	FText DisplayName;
 
@@ -51,4 +116,45 @@ struct FACD_InspectorProfile : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inspector")
 	FText SignatureText;
+};
+
+// Готовый снимок данных конкретного акта. Создаётся один раз при выдаче предмета.
+USTRUCT(BlueprintType)
+struct FACD_IncomingReportData
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
+	FText FormCode;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
+	FText RegistrationNumber;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
+	FText SeizureDate;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
+	FText InspectionDate;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
+	FText ShiftNumber;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
+	FText ItemNumber;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
+	FText ObjectNumber;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
+	FText DestinationDepartment;
+
+	// Может отличаться от InspectorProfile.SignatureText при ошибке подписи.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
+	FText SignatureText;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
+	FACD_AnomalyData ItemData;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
+	FACD_InspectorProfile InspectorProfile;
 };

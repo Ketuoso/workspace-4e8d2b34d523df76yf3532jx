@@ -69,7 +69,7 @@ void AACD_IncomingReport::Interact_Implementation(AACD_PlayerController* Interac
 		return;
 	}
 
-	FACD_InspectorProfile InspectorProfile;
+	FACD_IncomingReportData ReportData;
 	AACD_LevelGameMode* LevelGameMode = GetWorld() ? Cast<AACD_LevelGameMode>(GetWorld()->GetAuthGameMode()) : nullptr;
 	if (LevelGameMode)
 	{
@@ -77,13 +77,13 @@ void AACD_IncomingReport::Interact_Implementation(AACD_PlayerController* Interac
 		const AACD_ItemBase* CurrentItem = ShiftManager ? ShiftManager->GetCurrentItem() : nullptr;
 		if (IsValid(CurrentItem))
 		{
-			InspectorProfile = CurrentItem->GetInspectorProfile();
+			ReportData = CurrentItem->GetIncomingReportData();
 		}
 	}
 
 	if (ReportWidget->Implements<UACD_IncomingReportInterface>())
 	{
-		IACD_IncomingReportInterface::Execute_SetInspectorProfile(ReportWidget, InspectorProfile);
+		IACD_IncomingReportInterface::Execute_SetIncomingReportData(ReportWidget, ReportData);
 	}
 	else
 	{
@@ -120,4 +120,3 @@ void AACD_IncomingReport::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	CloseReport();
 	Super::EndPlay(EndPlayReason);
 }
-
