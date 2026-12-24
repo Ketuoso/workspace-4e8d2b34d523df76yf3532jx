@@ -10,6 +10,7 @@
 
 class UStaticMeshComponent;
 class UACD_AnomalyReactionComponent;
+class UDataTable;
 
 UCLASS(Blueprintable)
 class STORAGECONDITIONS_API AACD_ItemBase : public AActor, public IACD_Interactable
@@ -44,8 +45,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Anomaly")
 	FACD_AnomalyRuntimeState GetRuntimeState() const;
 
-	UFUNCTION(BlueprintCallable, Category = "Anomaly|Heat")
-	void ApplyHeat(float NewTemperatureCelsius);
+	UFUNCTION(BlueprintCallable, Category = "Anomaly|Stimulus")
+	void ApplyAnomalyStimulus(FName StimulusID, float Value = 1.0f, AActor* SourceActor = nullptr);
+
+	UFUNCTION(BlueprintCallable, Category = "Anomaly|Measurement")
+	float MeasureAnomaly(FName MeasurementID, float BaselineValue = 0.0f, AActor* Instrument = nullptr);
 
 	void RotateItem(FVector2D ActionValue);
 
@@ -61,6 +65,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UACD_AnomalyReactionComponent> AnomalyReactionComponent = nullptr;
+
+	// Одна общая таблица для BP_Item. Имя строки должно совпадать с AnomalyID предмета.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Anomaly")
+	TObjectPtr<UDataTable> AnomalyDefinitions = nullptr;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item")
 	FACD_AnomalyData ItemData;

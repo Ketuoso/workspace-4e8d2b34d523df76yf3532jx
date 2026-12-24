@@ -31,7 +31,7 @@ void AACD_ItemBase::SetItemData(const FACD_AnomalyData& NewItemData)
 
 	if (AnomalyReactionComponent)
 	{
-		AnomalyReactionComponent->InitializeFromItemData(ItemData);
+		AnomalyReactionComponent->InitializeFromItemData(ItemData, AnomalyDefinitions);
 	}
 }
 
@@ -52,12 +52,19 @@ FACD_AnomalyRuntimeState AACD_ItemBase::GetRuntimeState() const
 		: FACD_AnomalyRuntimeState();
 }
 
-void AACD_ItemBase::ApplyHeat(float NewTemperatureCelsius)
+void AACD_ItemBase::ApplyAnomalyStimulus(FName StimulusID, float Value, AActor* SourceActor)
 {
 	if (AnomalyReactionComponent)
 	{
-		AnomalyReactionComponent->ApplyHeat(NewTemperatureCelsius);
+		AnomalyReactionComponent->ApplyStimulus(StimulusID, Value, SourceActor);
 	}
+}
+
+float AACD_ItemBase::MeasureAnomaly(FName MeasurementID, float BaselineValue, AActor* Instrument)
+{
+	return AnomalyReactionComponent
+		? AnomalyReactionComponent->Measure(MeasurementID, BaselineValue, Instrument)
+		: BaselineValue;
 }
 
 void AACD_ItemBase::RotateItem(FVector2D ActionValue)

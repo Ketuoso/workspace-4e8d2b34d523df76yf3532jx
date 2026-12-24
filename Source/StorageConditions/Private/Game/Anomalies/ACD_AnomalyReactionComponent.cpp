@@ -1,72 +1,180 @@
 // Ketuoso Games
 
 #include "Game/Anomalies/ACD_AnomalyReactionComponent.h"
-#include "Components/StaticMeshComponent.h"
-#include "Engine/World.h"
+#include "Engine/DataTable.h"
+#include "Game/Anomalies/ACD_AnomalyBehaviorBase.h"
 
 UACD_AnomalyReactionComponent::UACD_AnomalyReactionComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
 }
 
-void UACD_AnomalyReactionComponent::BeginPlay()
+void UACD_AnomalyReactionComponent::TickComponent(
+	float DeltaTime,
+	ELevelTick TickType,
+	FActorComponentTickFunction* ThisTickFunction)
 {
-	Super::BeginPlay();
-	bComponentBeganPlay = true;
-	UpdateSelfCleaningTimer();
-}
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-void UACD_AnomalyReactionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
-{
-	GetWorld()->GetTimerManager().ClearTimer(SelfCleaningTimer);
-	bComponentBeganPlay = false;
-	Super::EndPlay(EndPlayReason);
-}
-
-void UACD_AnomalyReactionComponent::InitializeFromItemData(const FACD_AnomalyData& NewItemDefinition)
-{
-	GetWorld()->GetTimerManager().ClearTimer(SelfCleaningTimer);
-	ItemDefinition = NewItemDefinition;
-
-	if (UStaticMeshComponent* Mesh = GetOwner() ? GetOwner()->GetComponentByClass<UStaticMeshComponent>() : nullptr)
+	for (UACD_AnomalyBehaviorBase* Behavior : BehaviorInstances)
 	{
-		FallbackBaseMaterial = Mesh->GetMaterial(0);
+		if (Behavior && Behavior->RequiresTick())
+		{
+			Behavior->OnTick(DeltaTime);
+		}
 	}
+}
+
+void UACD_AnomalyReactionComponent::InitializeFromItemData(
+	const FACD_AnomalyData& NewItemDefinition,
+	UDataTable* NewAnomalyDefinitions)
+{
+	SetComponentTickEnabled(false);
+	BehaviorInstances.Empty();
+	ItemDefinition = NewItemDefinition;
 
 	RuntimeState = FACD_AnomalyRuntimeState();
 	RuntimeState.CurrentMassGrams = ItemDefinition.BaseMassGrams;
 	RuntimeState.CurrentPropertyIDs = ItemDefinition.PropertyIDs;
 	RuntimeState.ActiveAnomalyIDs = ItemDefinition.AnomalyIDs;
+	RuntimeState.Values = ItemDefinition.InitialRuntimeValues;
 
+	CreateBehaviors(NewAnomalyDefinitions);
 	NotifyStateChanged();
-	UpdateSelfCleaningTimer();
 }
 
-void UACD_AnomalyReactionComponent::ApplyHeat(float NewTemperatureCelsius)
+void UACD_AnomalyReactionComponent::CreateBehaviors(UDataTable* AnomalyDefinitions)
 {
-	RuntimeState.TemperatureCelsius = NewTemperatureCelsius;
-	RuntimeState.bIsHeated = NewTemperatureCelsius >= ItemDefinition.WaterProductionTemperatureCelsius;
-
-	if (RuntimeState.bIsHeated
-		&& RuntimeState.ActiveAnomalyIDs.Contains(ProducesWaterWhenHeatedAnomalyID)
-		&& !RuntimeState.bIsWet)
+	if (!AnomalyDefinitions)
 	{
-		RuntimeState.bIsWet = true;
-		OnWaterProduced.Broadcast();
+		if (RuntimeState.ActiveAnomalyIDs.Num() > 0)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s has anomaly IDs, but AnomalyDefinitions is not assigned."), *GetNameSafe(GetOwner()));
+		}
+		return;
 	}
 
-	NotifyStateChanged();
+	bool bHasTickingBehavior = false;
+
+	for (const FName AnomalyID : RuntimeState.ActiveAnomalyIDs)
+	{
+		if (AnomalyID.IsNone())
+		{
+			continue;
+		}
+
+		const FString ContextString = FString::Printf(TEXT("%s anomaly definition"), *AnomalyID.ToString());
+		const FACD_AnomalyDefinition* Definition =
+			AnomalyDefinitions->FindRow<FACD_AnomalyDefinition>(AnomalyID, ContextString, false);
+
+		if (!Definition)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Anomaly definition '%s' was not found for %s."), *AnomalyID.ToString(), *GetNameSafe(GetOwner()));
+			continue;
+		}
+
+		if (!Definition->BehaviorClass || Definition->BehaviorClass->HasAnyClassFlags(CLASS_Abstract))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Anomaly '%s' has no valid concrete BehaviorClass."), *AnomalyID.ToString());
+			continue;
+		}
+
+		UACD_AnomalyBehaviorBase* Behavior =
+			NewObject<UACD_AnomalyBehaviorBase>(this, Definition->BehaviorClass);
+		if (!Behavior)
+		{
+			continue;
+		}
+
+		BehaviorInstances.Add(Behavior);
+		Behavior->Initialize(this, ItemDefinition, *Definition);
+		bHasTickingBehavior |= Behavior->RequiresTick();
+	}
+
+	SetComponentTickEnabled(bHasTickingBehavior);
 }
 
-void UACD_AnomalyReactionComponent::SetWet(bool bNewWet)
+void UACD_AnomalyReactionComponent::ApplyStimulus(FName StimulusID, float Value, AActor* SourceActor)
 {
-	if (RuntimeState.bIsWet == bNewWet)
+	if (StimulusID.IsNone())
 	{
 		return;
 	}
 
-	RuntimeState.bIsWet = bNewWet;
+	for (UACD_AnomalyBehaviorBase* Behavior : BehaviorInstances)
+	{
+		if (Behavior)
+		{
+			Behavior->OnStimulus(StimulusID, Value, SourceActor);
+		}
+	}
+}
+
+float UACD_AnomalyReactionComponent::Measure(FName MeasurementID, float BaselineValue, AActor* Instrument)
+{
+	float CurrentValue = BaselineValue;
+
+	if (MeasurementID.IsNone())
+	{
+		return CurrentValue;
+	}
+
+	for (UACD_AnomalyBehaviorBase* Behavior : BehaviorInstances)
+	{
+		if (Behavior)
+		{
+			CurrentValue = Behavior->OnMeasure(MeasurementID, CurrentValue, Instrument);
+		}
+	}
+
+	return CurrentValue;
+}
+
+void UACD_AnomalyReactionComponent::SetRuntimeValue(FName ValueID, float NewValue)
+{
+	if (ValueID.IsNone())
+	{
+		return;
+	}
+
+	const float* PreviousValue = RuntimeState.Values.Find(ValueID);
+	if (PreviousValue && FMath::IsNearlyEqual(*PreviousValue, NewValue))
+	{
+		return;
+	}
+
+	RuntimeState.Values.Add(ValueID, NewValue);
 	NotifyStateChanged();
+}
+
+float UACD_AnomalyReactionComponent::GetRuntimeValue(FName ValueID, float DefaultValue) const
+{
+	const float* Value = RuntimeState.Values.Find(ValueID);
+	return Value ? *Value : DefaultValue;
+}
+
+void UACD_AnomalyReactionComponent::SetRuntimeFlag(FName FlagID, bool bNewValue)
+{
+	if (FlagID.IsNone())
+	{
+		return;
+	}
+
+	const bool* PreviousValue = RuntimeState.Flags.Find(FlagID);
+	if (PreviousValue && *PreviousValue == bNewValue)
+	{
+		return;
+	}
+
+	RuntimeState.Flags.Add(FlagID, bNewValue);
+	NotifyStateChanged();
+}
+
+bool UACD_AnomalyReactionComponent::GetRuntimeFlag(FName FlagID, bool bDefaultValue) const
+{
+	const bool* Value = RuntimeState.Flags.Find(FlagID);
+	return Value ? *Value : bDefaultValue;
 }
 
 void UACD_AnomalyReactionComponent::AddProperty(FName PropertyID)
@@ -85,7 +193,6 @@ void UACD_AnomalyReactionComponent::RemoveProperty(FName PropertyID)
 	if (RuntimeState.CurrentPropertyIDs.Remove(PropertyID) > 0)
 	{
 		NotifyStateChanged();
-		UpdateSelfCleaningTimer();
 	}
 }
 
@@ -94,90 +201,7 @@ bool UACD_AnomalyReactionComponent::HasProperty(FName PropertyID) const
 	return RuntimeState.CurrentPropertyIDs.Contains(PropertyID);
 }
 
-void UACD_AnomalyReactionComponent::RefreshVisuals()
-{
-	UStaticMeshComponent* Mesh = GetOwner() ? GetOwner()->GetComponentByClass<UStaticMeshComponent>() : nullptr;
-	if (!Mesh)
-	{
-		return;
-	}
-
-	UMaterialInterface* MaterialToApply = ItemDefinition.BaseMaterial
-		? ItemDefinition.BaseMaterial.Get()
-		: FallbackBaseMaterial.Get();
-
-	if (RuntimeState.CurrentPropertyIDs.Contains(WornPropertyID) && ItemDefinition.WornMaterial)
-	{
-		MaterialToApply = ItemDefinition.WornMaterial;
-	}
-
-	if (RuntimeState.CurrentPropertyIDs.Contains(RustPropertyID) && ItemDefinition.RustedMaterial)
-	{
-		MaterialToApply = ItemDefinition.RustedMaterial;
-	}
-
-	for (const FACD_PropertyVisualOverride& Override : ItemDefinition.VisualOverrides)
-	{
-		if (Override.Material && RuntimeState.CurrentPropertyIDs.Contains(Override.PropertyID))
-		{
-			MaterialToApply = Override.Material;
-		}
-	}
-
-	if (RuntimeState.bIsWet && ItemDefinition.WetMaterial)
-	{
-		MaterialToApply = ItemDefinition.WetMaterial;
-	}
-
-	if (MaterialToApply)
-	{
-		Mesh->SetMaterial(0, MaterialToApply);
-	}
-}
-
 void UACD_AnomalyReactionComponent::NotifyStateChanged()
 {
-	RefreshVisuals();
 	OnRuntimeStateChanged.Broadcast(RuntimeState);
-}
-
-void UACD_AnomalyReactionComponent::UpdateSelfCleaningTimer()
-{
-	GetWorld()->GetTimerManager().ClearTimer(SelfCleaningTimer);
-
-	if (!bComponentBeganPlay
-		|| !bEnableSelfCleaningTimer
-		|| !RuntimeState.ActiveAnomalyIDs.Contains(SelfCleaningAnomalyID)
-		|| !HasCleaningTargets()
-		|| ItemDefinition.SelfCleaningIntervalSeconds <= 0.0f)
-	{
-		return;
-	}
-
-	GetWorld()->GetTimerManager().SetTimer(
-		SelfCleaningTimer,
-		this,
-		&UACD_AnomalyReactionComponent::HandleSelfCleaningInterval,
-		ItemDefinition.SelfCleaningIntervalSeconds,
-		true);
-}
-
-void UACD_AnomalyReactionComponent::HandleSelfCleaningInterval()
-{
-	if (!RuntimeState.ActiveAnomalyIDs.Contains(SelfCleaningAnomalyID) || !HasCleaningTargets())
-	{
-		UpdateSelfCleaningTimer();
-		return;
-	}
-
-	RuntimeState.CurrentPropertyIDs.Remove(RustPropertyID);
-	RuntimeState.CurrentPropertyIDs.Remove(DirtPropertyID);
-	NotifyStateChanged();
-	UpdateSelfCleaningTimer();
-}
-
-bool UACD_AnomalyReactionComponent::HasCleaningTargets() const
-{
-	return RuntimeState.CurrentPropertyIDs.Contains(RustPropertyID)
-		|| RuntimeState.CurrentPropertyIDs.Contains(DirtPropertyID);
 }
