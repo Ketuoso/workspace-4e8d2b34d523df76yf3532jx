@@ -31,6 +31,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Item")
 	FACD_InspectorProfile GetInspectorProfile() const { return InspectorProfile; }
 
+	UFUNCTION(BlueprintCallable, Category = "Incoming Report")
+	void SetIncomingReportData(const FACD_IncomingReportData& NewReportData);
+
+	UFUNCTION(BlueprintPure, Category = "Incoming Report")
+	FACD_IncomingReportData GetIncomingReportData() const { return IncomingReportData; }
+
 	void RotateItem(FVector2D ActionValue);
 
 	virtual void MoveItemToLocation_Implementation(FVector TargetLocation, FRotator TargetRotation) override;
@@ -48,6 +54,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item")
 	FACD_InspectorProfile InspectorProfile;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Incoming Report")
+	FACD_IncomingReportData IncomingReportData;
 
 	UPROPERTY(EditAnywhere, Category = "Inspection")
 	float RotationSensitivity = 2.0f;

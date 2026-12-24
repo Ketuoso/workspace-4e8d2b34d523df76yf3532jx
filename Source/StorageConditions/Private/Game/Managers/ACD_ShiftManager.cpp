@@ -10,6 +10,11 @@ AACD_ShiftManager::AACD_ShiftManager()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	ItemClass = AACD_ItemBase::StaticClass();
+
+	FormCode = NSLOCTEXT("ACD_Document", "DefaultFormCode", "ФОРМА ПК-04");
+	DestinationDepartment = NSLOCTEXT("ACD_Document", "DefaultDestination", "Отдел карантинного контроля и распределения ГБАО");
+	DefaultSeizureDate = NSLOCTEXT("ACD_Document", "DefaultSeizureDate", "17.08.56");
+	DefaultInspectionDate = NSLOCTEXT("ACD_Document", "DefaultInspectionDate", "17.08.1956");
 }
 
 void AACD_ShiftManager::BeginPlay()
@@ -188,6 +193,7 @@ bool AACD_ShiftManager::SpawnCurrentItem()
 
 	CurrentItem->SetItemData(ShiftItems[CurrentItemIndex]);
 	AssignRandomInspectorProfile();
+	BuildIncomingReportData();
 	UGameplayStatics::FinishSpawningActor(CurrentItem, SpawnTransform);
 
 	if (DeliveryTube)
@@ -259,8 +265,42 @@ bool AACD_ShiftManager::AssignRandomInspectorProfile()
 		return false;
 	}
 
-	CurrentItem->SetInspectorProfile(*Profile);
+	FACD_InspectorProfile SelectedProfile = *Profile;
+	SelectedProfile.InspectorID = RowName;
+	CurrentItem->SetInspectorProfile(SelectedProfile);
 	return true;
+}
+
+void AACD_ShiftManager::BuildIncomingReportData()
+{
+	if (!CurrentItem)
+	{
+		return;
+	}
+
+	FACD_IncomingReportData ReportData;
+	ReportData.ItemData = CurrentItem->GetItemData();
+	ReportData.InspectorProfile = CurrentItem->GetInspectorProfile();
+	ReportData.FormCode = FormCode;
+	ReportData.DestinationDepartment = DestinationDepartment;
+
+	const FString ShiftText = FString::Printf(TEXT("%02d"), CurrentShiftNumber);
+	const FString ItemText = FString::Printf(TEXT("%03d"), CurrentItemIndex + 1);
+	ReportData.ShiftNumber = FText::FromString(ShiftText);
+	ReportData.ItemNumber = FText::FromString(ItemText);
+	ReportData.ObjectNumber = FText::FromString(FString::Printf(TEXT("%s-%s"), *ShiftText, *ItemText));
+	ReportData.RegistrationNumber = FText::FromString(
+		FString::Printf(TEXT("%s/%04d"), *RegistrationPrefix, NextRegistrationNumber));
+	++NextRegistrationNumber;
+
+	ReportData.SeizureDate = ReportData.ItemData.SeizureDate.IsEmpty()
+		? DefaultSeizureDate
+		: ReportData.ItemData.SeizureDate;
+	ReportData.InspectionDate = ReportData.ItemData.InspectionDate.IsEmpty()
+		? DefaultInspectionDate
+		: ReportData.ItemData.InspectionDate;
+
+	CurrentItem->SetIncomingReportData(ReportData);
 }
 
 void AACD_ShiftManager::HandleArrivalCompleted()
