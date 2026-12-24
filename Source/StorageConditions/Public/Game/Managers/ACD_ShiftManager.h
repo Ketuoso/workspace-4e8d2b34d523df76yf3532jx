@@ -82,7 +82,6 @@ private:
 	UPROPERTY(Transient)
 	TArray<FACD_AnomalyData> ShiftItems;
 
-	// Если не назначена, менеджер найдёт первую пневмотрубу на уровне.
 	UPROPERTY(EditAnywhere, Category = "References")
 	TObjectPtr<AACD_PneumaticTube> DeliveryTube = nullptr;
 
@@ -95,7 +94,6 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Spawn")
 	TSubclassOf<AACD_ItemBase> ItemClass;
 
-	// Используются только как запасной вариант, если на уровне нет пневмотрубы.
 	UPROPERTY(EditAnywhere, Category = "Spawn|Fallback")
 	FVector SpawnPoint = FVector::ZeroVector;
 
@@ -126,6 +124,54 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Document")
 	FText DefaultInspectionDate;
 
+	UPROPERTY(EditAnywhere, Category = "Document|Header")
+	TArray<FText> IncorrectFormCodes;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Header")
+	TArray<FText> IncorrectDestinationDepartments;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Anomaly")
+	FText NoAnomalyActivity;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Anomaly")
+	FText NoAnomalyBasis;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Anomaly")
+	FText MissedAnomalyActivity;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Anomaly")
+	FText MissedAnomalyBasis;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Anomaly")
+	FText FalseAnomalyActivity;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Anomaly")
+	FText DefaultAnomalyBasis;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Errors", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float WrongFormChance = 0.08f;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Errors", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float WrongDestinationChance = 0.08f;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Errors", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float WrongConclusionChance = 0.20f;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Errors", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float WrongSignatureChance = 0.12f;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Errors", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float PartialCircumstancesChance = 0.30f;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Errors", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float LocationOnlyCircumstancesChance = 0.15f;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Errors", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float MissedAnomalyChance = 0.35f;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Errors", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float FalseAnomalyChance = 0.10f;
+
 	void SetShiftState(EACD_ShiftState NewState);
 	bool CreateShiftItems();
 	bool SpawnCurrentItem();
@@ -133,6 +179,9 @@ private:
 	void AdvanceToNextItem();
 	bool AssignRandomInspectorProfile();
 	void BuildIncomingReportData();
+	void ApplyDocumentVariations(FACD_IncomingReportData& ReportData);
+	FText GetRandomTextVariant(const TArray<FText>& Variants, const FText& Fallback) const;
+	FText GetRandomSignature(FName ExcludedInspectorID, const FText& Fallback) const;
 
 	UFUNCTION()
 	void HandleArrivalCompleted();

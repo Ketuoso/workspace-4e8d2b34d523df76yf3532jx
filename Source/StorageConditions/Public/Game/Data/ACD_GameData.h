@@ -19,6 +19,13 @@ struct FACD_AnomalyData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item")
 	FText DisplayName;
 
+	// Фактические данные предмета. Могут быть пустыми массивами.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Actual State")
+	TArray<FName> PropertyIDs;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Actual State")
+	TArray<FName> AnomalyIDs;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	TObjectPtr<UStaticMesh> Mesh = nullptr;
 
@@ -47,6 +54,15 @@ struct FACD_AnomalyData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
 	FText SeizureCircumstances;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	TArray<FText> SeizureCircumstanceVariants;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	TArray<FText> PartialSeizureCircumstanceVariants;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document")
+	FText SeizureLocation;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document")
 	FText AnomalyActivity;
 
@@ -54,7 +70,22 @@ struct FACD_AnomalyData : public FTableRowBase
 	FText AnomalyBasis;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	TArray<FText> AnomalyBasisVariants;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	TArray<FText> NoAnomalyBasisVariants;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	TArray<FText> FalseAnomalyBasisVariants;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
 	FText InspectorConclusion;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	TArray<FText> InspectorConclusionVariants;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
+	TArray<FText> IncorrectInspectorConclusionVariants;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document")
 	FText SeizureDate;
@@ -68,7 +99,6 @@ struct FACD_InspectorProfile : public FTableRowBase
 {
 	GENERATED_BODY()
 
-	// Заполняется из Row Name при выборе инспектора.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Inspector")
 	FName InspectorID = NAME_None;
 
@@ -117,6 +147,10 @@ struct FACD_IncomingReportData
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
 	FText DestinationDepartment;
+
+	// Может отличаться от InspectorProfile.SignatureText при ошибке подписи.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
+	FText SignatureText;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
 	FACD_AnomalyData ItemData;
