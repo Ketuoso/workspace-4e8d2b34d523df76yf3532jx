@@ -86,8 +86,13 @@ private:
 	UPROPERTY(EditAnywhere, Category = "References")
 	TObjectPtr<AACD_PneumaticTube> DeliveryTube = nullptr;
 
+	// Таблица шаблонов предметов.
 	UPROPERTY(EditAnywhere, Category = "Data")
 	TObjectPtr<UDataTable> AnomalyData = nullptr;
+
+	// Общие определения аномалий и совместимые с ними свойства.
+	UPROPERTY(EditAnywhere, Category = "Data")
+	TObjectPtr<UDataTable> AnomalyDefinitions = nullptr;
 
 	UPROPERTY(EditAnywhere, Category = "Data")
 	TObjectPtr<UDataTable> InspectorData = nullptr;

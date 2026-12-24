@@ -6,6 +6,24 @@
 
 class UStaticMesh;
 
+// Общие правила аномалии. На этом этапе задаёт только совместимость
+// с начальными визуальными свойствами предмета.
+USTRUCT(BlueprintType)
+struct FACD_AnomalyDefinition : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anomaly")
+	FName AnomalyID = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anomaly")
+	FText DisplayName;
+
+	// Если список пуст, аномалия не допускает начальных визуальных свойств.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anomaly")
+	TArray<FName> CompatiblePropertyIDs;
+};
+
 USTRUCT(BlueprintType)
 struct FACD_AnomalyData : public FTableRowBase
 {
@@ -16,6 +34,32 @@ struct FACD_AnomalyData : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item")
 	FText DisplayName;
+
+	// Доступные варианты для генерации конкретного экземпляра.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generation|Anomalies")
+	TArray<FName> AvailableAnomalyIDs;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generation|Anomalies", meta = (ClampMin = "0"))
+	int32 MinAnomalyCount = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generation|Anomalies", meta = (ClampMin = "0"))
+	int32 MaxAnomalyCount = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generation|Properties")
+	TArray<FName> AvailablePropertyIDs;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generation|Properties", meta = (ClampMin = "0"))
+	int32 MinPropertyCount = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generation|Properties", meta = (ClampMin = "0"))
+	int32 MaxPropertyCount = 2;
+
+	// Результат генерации. В шаблоне DataTable эти поля не заполняются.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Generated")
+	TArray<FName> AnomalyIDs;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Generated")
+	TArray<FName> PropertyIDs;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	TObjectPtr<UStaticMesh> Mesh = nullptr;

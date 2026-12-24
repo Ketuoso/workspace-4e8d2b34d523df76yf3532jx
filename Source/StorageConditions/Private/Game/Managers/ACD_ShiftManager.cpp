@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Game/Items/ACD_ItemBase.h"
+#include "Game/Items/ACD_ItemGenerator.h"
 #include "Game/Tools/ACD_PneumaticTube.h"
 
 AACD_ShiftManager::AACD_ShiftManager()
@@ -160,7 +161,12 @@ bool AACD_ShiftManager::CreateShiftItems()
 			continue;
 		}
 
-		FACD_AnomalyData NewItemData = *Row;
+		FACD_AnomalyData NewItemData;
+		if (!UACD_ItemGenerator::GenerateItemData(*Row, AnomalyDefinitions, NewItemData))
+		{
+			continue;
+		}
+
 		if (NewItemData.ItemID.IsNone())
 		{
 			NewItemData.ItemID = RowName;
