@@ -7,6 +7,43 @@
 #include "ACD_GameData.generated.h"
 
 class UStaticMesh;
+class UMaterialInterface;
+
+USTRUCT(BlueprintType)
+struct FACD_PropertyVisualOverride
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
+	FName PropertyID = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
+	TObjectPtr<UMaterialInterface> Material = nullptr;
+};
+
+USTRUCT(BlueprintType)
+struct FACD_AnomalyRuntimeState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Runtime")
+	float CurrentMassGrams = 0.0f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Runtime")
+	float TemperatureCelsius = 20.0f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Runtime")
+	bool bIsHeated = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Runtime")
+	bool bIsWet = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Runtime")
+	TArray<FName> CurrentPropertyIDs;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Runtime")
+	TArray<FName> ActiveAnomalyIDs;
+};
 
 USTRUCT(BlueprintType)
 struct FACD_AnomalyData : public FTableRowBase
@@ -26,6 +63,9 @@ struct FACD_AnomalyData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Actual State")
 	TArray<FName> AnomalyIDs;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Actual State")
+	float BaseMassGrams = 0.0f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	TObjectPtr<UStaticMesh> Mesh = nullptr;
 
@@ -37,6 +77,27 @@ struct FACD_AnomalyData : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	FVector MeshScale = FVector::OneVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
+	TObjectPtr<UMaterialInterface> BaseMaterial = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
+	TObjectPtr<UMaterialInterface> RustedMaterial = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
+	TObjectPtr<UMaterialInterface> WornMaterial = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
+	TObjectPtr<UMaterialInterface> WetMaterial = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
+	TArray<FACD_PropertyVisualOverride> VisualOverrides;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reactions")
+	float SelfCleaningIntervalSeconds = 10.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reactions")
+	float WaterProductionTemperatureCelsius = 50.0f;
 
 	// Документированные сведения, а не обязательно истинное состояние предмета.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))

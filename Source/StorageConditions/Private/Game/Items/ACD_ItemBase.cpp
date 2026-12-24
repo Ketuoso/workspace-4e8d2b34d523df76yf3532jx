@@ -2,6 +2,7 @@
 
 #include "Game/Items/ACD_ItemBase.h"
 #include "Components/StaticMeshComponent.h"
+#include "Game/Anomalies/ACD_AnomalyReactionComponent.h"
 
 AACD_ItemBase::AACD_ItemBase()
 {
@@ -12,21 +13,26 @@ AACD_ItemBase::AACD_ItemBase()
 
 	ItemMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ItemMesh"));
 	ItemMesh->SetupAttachment(SceneRoot);
+
+	AnomalyReactionComponent = CreateDefaultSubobject<UACD_AnomalyReactionComponent>(TEXT("AnomalyReactionComponent"));
 }
 
 void AACD_ItemBase::SetItemData(const FACD_AnomalyData& NewItemData)
 {
 	ItemData = NewItemData;
 
-	if (!ItemMesh)
+	if (ItemMesh)
 	{
-		return;
+		ItemMesh->SetStaticMesh(ItemData.Mesh);
+		ItemMesh->SetRelativeLocation(ItemData.MeshOffset);
+		ItemMesh->SetRelativeRotation(ItemData.MeshRotation);
+		ItemMesh->SetRelativeScale3D(ItemData.MeshScale);
 	}
 
-	ItemMesh->SetStaticMesh(ItemData.Mesh);
-	ItemMesh->SetRelativeLocation(ItemData.MeshOffset);
-	ItemMesh->SetRelativeRotation(ItemData.MeshRotation);
-	ItemMesh->SetRelativeScale3D(ItemData.MeshScale);
+	if (AnomalyReactionComponent)
+	{
+		AnomalyReactionComponent->InitializeFromItemData(ItemData);
+	}
 }
 
 void AACD_ItemBase::SetInspectorProfile(const FACD_InspectorProfile& NewInspectorProfile)
@@ -37,6 +43,21 @@ void AACD_ItemBase::SetInspectorProfile(const FACD_InspectorProfile& NewInspecto
 void AACD_ItemBase::SetIncomingReportData(const FACD_IncomingReportData& NewReportData)
 {
 	IncomingReportData = NewReportData;
+}
+
+FACD_AnomalyRuntimeState AACD_ItemBase::GetRuntimeState() const
+{
+	return AnomalyReactionComponent
+		? AnomalyReactionComponent->GetRuntimeState()
+		: FACD_AnomalyRuntimeState();
+}
+
+void AACD_ItemBase::ApplyHeat(float NewTemperatureCelsius)
+{
+	if (AnomalyReactionComponent)
+	{
+		AnomalyReactionComponent->ApplyHeat(NewTemperatureCelsius);
+	}
 }
 
 void AACD_ItemBase::RotateItem(FVector2D ActionValue)

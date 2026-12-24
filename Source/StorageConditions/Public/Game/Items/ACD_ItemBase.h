@@ -9,6 +9,7 @@
 #include "ACD_ItemBase.generated.h"
 
 class UStaticMeshComponent;
+class UACD_AnomalyReactionComponent;
 
 UCLASS(Blueprintable)
 class STORAGECONDITIONS_API AACD_ItemBase : public AActor, public IACD_Interactable
@@ -37,6 +38,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Incoming Report")
 	FACD_IncomingReportData GetIncomingReportData() const { return IncomingReportData; }
 
+	UFUNCTION(BlueprintPure, Category = "Anomaly")
+	UACD_AnomalyReactionComponent* GetAnomalyReactionComponent() const { return AnomalyReactionComponent; }
+
+	UFUNCTION(BlueprintPure, Category = "Anomaly")
+	FACD_AnomalyRuntimeState GetRuntimeState() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Anomaly|Heat")
+	void ApplyHeat(float NewTemperatureCelsius);
+
 	void RotateItem(FVector2D ActionValue);
 
 	virtual void MoveItemToLocation_Implementation(FVector TargetLocation, FRotator TargetRotation) override;
@@ -48,6 +58,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> ItemMesh = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UACD_AnomalyReactionComponent> AnomalyReactionComponent = nullptr;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item")
 	FACD_AnomalyData ItemData;
