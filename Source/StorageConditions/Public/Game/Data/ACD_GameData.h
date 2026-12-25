@@ -21,17 +21,12 @@ struct FACD_AnomalyDefinition : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anomaly", meta = (Categories = "Property.Visual"))
 	FGameplayTagContainer CompatiblePropertyTags;
 
-	// Итоговая масса умножается на случайное значение из диапазона. 1..1 не меняет массу.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mass")
 	FVector2D MassMultiplierRange = FVector2D(1.0, 1.0);
 
-	// Что инспектор наблюдал при обнаружении этой аномалии.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
-	TArray<FText> ActivityBasisVariants;
-
-	// Проверки, которые инспектор мог провести для обнаружения аномалии.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
-	TArray<FText> DetectionMethodVariants;
+	// Полный набор проверок, которые инспектор мог применить для этой аномалии.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Detection", meta = (Categories = "Test"))
+	FGameplayTagContainer PossibleDetectionTestTags;
 };
 
 USTRUCT(BlueprintType)
@@ -56,6 +51,9 @@ struct FACD_AnomalyData : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item")
 	FName ItemID = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item", meta = (Categories = "Item"))
+	FGameplayTag ItemTag;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item")
 	FText DisplayName;
@@ -102,19 +100,6 @@ struct FACD_AnomalyData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	FVector MeshScale = FVector::OneVector;
 
-	// Одиночные поля используются как fallback, если массивы вариантов пусты.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
-	FText ObjectDescription;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
-	TArray<FText> ObjectDescriptionVariants;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
-	FText SeizureCircumstances;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document", meta = (MultiLine = true))
-	TArray<FText> SeizureCircumstanceVariants;
-
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document")
 	FText SeizureDate;
 
@@ -146,7 +131,6 @@ struct FACD_InspectorProfile : public FTableRowBase
 	FText SignatureText;
 };
 
-// Плоский снимок готового акта. Все поля доступны из одного Break IncomingReportData.
 USTRUCT(BlueprintType)
 struct FACD_IncomingReportData
 {
@@ -180,6 +164,9 @@ struct FACD_IncomingReportData
 	FName ItemID;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document|Item")
+	FGameplayTag ItemTag;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document|Item")
 	FText ItemDisplayName;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document|Item", meta = (MultiLine = true))
@@ -194,7 +181,6 @@ struct FACD_IncomingReportData
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document|Observations", meta = (Categories = "Property.Visual"))
 	FGameplayTagContainer DocumentedPropertyTags;
 
-	// Готовый массив для создания дочерних виджетов через Add Child.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document|Observations")
 	TArray<FText> DocumentedPropertyNames;
 
