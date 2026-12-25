@@ -290,6 +290,12 @@ void AACD_ShiftManager::BuildIncomingReportData()
 	ReportData.FormCode = FormCode;
 	ReportData.DestinationDepartment = DestinationDepartment;
 
+	UACD_InspectorObservationGenerator::GenerateObservations(
+		ReportData.ItemData,
+		InspectorObservationSettings,
+		ReportData.DocumentedPropertyTags,
+		ReportData.DocumentedAnomalyTags);
+
 	const FString ShiftText = FString::Printf(TEXT("%02d"), CurrentShiftNumber);
 	const FString ItemText = FString::Printf(TEXT("%03d"), CurrentItemIndex + 1);
 	ReportData.ShiftNumber = FText::FromString(ShiftText);

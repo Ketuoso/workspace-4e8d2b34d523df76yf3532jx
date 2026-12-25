@@ -162,6 +162,14 @@ struct FACD_IncomingReportData
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
 	FText DestinationDepartment;
 
+	// Наблюдения инспектора. Могут быть неполными или ложными.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Observations", meta = (Categories = "Property.Visual"))
+	FGameplayTagContainer DocumentedPropertyTags;
+
+	// Пустой контейнер означает "аномалия не обнаружена".
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Observations", meta = (Categories = "Anomaly"))
+	FGameplayTagContainer DocumentedAnomalyTags;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document")
 	FACD_AnomalyData ItemData;
 

@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Game/Data/ACD_GameData.h"
+#include "Game/Interaction/ACD_InspectorObservationGenerator.h"
 #include "ACD_ShiftManager.generated.h"
 
 class AACD_ItemBase;
@@ -130,6 +131,9 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = "Document")
 	FText DefaultInspectionDate;
+
+	UPROPERTY(EditAnywhere, Category = "Document|Inspector Observations")
+	FACD_InspectorObservationSettings InspectorObservationSettings;
 
 	void SetShiftState(EACD_ShiftState NewState);
 	bool CreateShiftItems();
