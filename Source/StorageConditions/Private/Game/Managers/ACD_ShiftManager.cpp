@@ -248,10 +248,10 @@ void AACD_ShiftManager::BuildIncomingReportData()
 		DocumentTextSets,
 		ReportData);
 
-	const auto TagsToString = [](const FGameplayTagContainer& Tags)
+	const auto TagsToString = [](const FGameplayTagContainer& TagContainer)
 	{
 		TArray<FGameplayTag> TagArray;
-		Tags.GetGameplayTagArray(TagArray);
+		TagContainer.GetGameplayTagArray(TagArray);
 		TArray<FString> TagNames;
 		for (const FGameplayTag& Tag : TagArray)
 		{
