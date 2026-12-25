@@ -248,6 +248,23 @@ void AACD_ShiftManager::BuildIncomingReportData()
 		DocumentTextSets,
 		ReportData);
 
+	const auto TagsToString = [](const FGameplayTagContainer& Tags)
+	{
+		TArray<FGameplayTag> TagArray;
+		Tags.GetGameplayTagArray(TagArray);
+		TArray<FString> TagNames;
+		for (const FGameplayTag& Tag : TagArray)
+		{
+			TagNames.Add(Tag.ToString());
+		}
+		return TagNames.IsEmpty() ? FString(TEXT("None")) : FString::Join(TagNames, TEXT(", "));
+	};
+	UE_LOG(LogTemp, Warning, TEXT("ACTUAL ITEM | %s | Anomalies: %s | Properties: %s | Mass: %.0f g"),
+		*ItemData.DisplayName.ToString(),
+		*TagsToString(ItemData.AnomalyTags),
+		*TagsToString(ItemData.PropertyTags),
+		ItemData.ActualMassGrams);
+
 	ReportData.InspectorID = InspectorProfile.InspectorID;
 	ReportData.InspectorDisplayName = InspectorProfile.DisplayName;
 	ReportData.PersonnelNumber = InspectorProfile.PersonnelNumber;
