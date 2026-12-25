@@ -12,8 +12,6 @@ struct FACD_InspectorObservationSettings
 {
 	GENERATED_BODY()
 
-	FACD_InspectorObservationSettings();
-
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anomaly", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float ActualOrNoneChance = 0.85f;
 
@@ -26,29 +24,11 @@ struct FACD_InspectorObservationSettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Properties", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float FalsePropertyChance = 0.15f;
 
-	// Шанс заметить активность, но не установить фактическую аномалию.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Activity", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float UnidentifiedActivityChance = 0.65f;
 
-	// Шанс ложной активности у предмета без фактической и заявленной аномалии.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Activity", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float FalseActivityChance = 0.10f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Text", meta = (MultiLine = true))
-	TArray<FText> UnidentifiedActivityBasisVariants;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Text", meta = (MultiLine = true))
-	TArray<FText> NoActivityBasisVariants;
-
-	// Поддерживаются placeholders {Methods} и {Anomalies}.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Text", meta = (MultiLine = true))
-	TArray<FText> IdentifiedConclusionVariants;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Text", meta = (MultiLine = true))
-	TArray<FText> UnidentifiedActivityConclusionVariants;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Text", meta = (MultiLine = true))
-	TArray<FText> NoActivityConclusionVariants;
 };
 
 UCLASS()
@@ -65,13 +45,13 @@ public:
 		FGameplayTagContainer& OutDocumentedPropertyTags,
 		FGameplayTagContainer& OutDocumentedAnomalyTags);
 
-	// Заполняет предметную и текстовую часть готового акта, не изменяя ItemData.
 	UFUNCTION(BlueprintCallable, Category = "Incoming Report|Generation")
 	static void GenerateReportContent(
 		const FACD_AnomalyData& ItemData,
 		const FACD_InspectorObservationSettings& Settings,
 		const UDataTable* AnomalyDefinitions,
 		const UDataTable* PropertyDefinitions,
+		const UDataTable* DocumentTextSets,
 		FACD_IncomingReportData& OutReportData);
 
 private:
