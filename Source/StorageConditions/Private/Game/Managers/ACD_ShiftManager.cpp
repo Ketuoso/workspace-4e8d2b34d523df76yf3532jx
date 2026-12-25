@@ -284,14 +284,33 @@ void AACD_ShiftManager::BuildIncomingReportData()
 		return;
 	}
 
+	const FACD_AnomalyData ItemData = CurrentItem->GetItemData();
+	const FACD_InspectorProfile InspectorProfile = CurrentItem->GetInspectorProfile();
 	FACD_IncomingReportData ReportData;
-	ReportData.ItemData = CurrentItem->GetItemData();
-	ReportData.InspectorProfile = CurrentItem->GetInspectorProfile();
+
+	ReportData.ItemID = ItemData.ItemID;
+	ReportData.ItemDisplayName = ItemData.DisplayName;
+	ReportData.ObjectDescription = ItemData.ObjectDescription;
+	ReportData.DocumentedMass = ItemData.DocumentedMass;
+	ReportData.ExternalSigns = ItemData.ExternalSigns;
+	ReportData.InitialAssessment = ItemData.InitialAssessment;
+	ReportData.SeizureCircumstances = ItemData.SeizureCircumstances;
+	ReportData.AnomalyActivity = ItemData.AnomalyActivity;
+	ReportData.AnomalyBasis = ItemData.AnomalyBasis;
+	ReportData.InspectorConclusion = ItemData.InspectorConclusion;
+
+	ReportData.InspectorID = InspectorProfile.InspectorID;
+	ReportData.InspectorDisplayName = InspectorProfile.DisplayName;
+	ReportData.PersonnelNumber = InspectorProfile.PersonnelNumber;
+	ReportData.TerritorialOffice = InspectorProfile.TerritorialOffice;
+	ReportData.InspectionUnit = InspectorProfile.InspectionUnit;
+	ReportData.SignatureText = InspectorProfile.SignatureText;
+
 	ReportData.FormCode = FormCode;
 	ReportData.DestinationDepartment = DestinationDepartment;
 
 	UACD_InspectorObservationGenerator::GenerateObservations(
-		ReportData.ItemData,
+		ItemData,
 		InspectorObservationSettings,
 		ReportData.DocumentedPropertyTags,
 		ReportData.DocumentedAnomalyTags);
@@ -305,12 +324,12 @@ void AACD_ShiftManager::BuildIncomingReportData()
 		FString::Printf(TEXT("%s/%04d"), *RegistrationPrefix, NextRegistrationNumber));
 	++NextRegistrationNumber;
 
-	ReportData.SeizureDate = ReportData.ItemData.SeizureDate.IsEmpty()
+	ReportData.SeizureDate = ItemData.SeizureDate.IsEmpty()
 		? DefaultSeizureDate
-		: ReportData.ItemData.SeizureDate;
-	ReportData.InspectionDate = ReportData.ItemData.InspectionDate.IsEmpty()
+		: ItemData.SeizureDate;
+	ReportData.InspectionDate = ItemData.InspectionDate.IsEmpty()
 		? DefaultInspectionDate
-		: ReportData.ItemData.InspectionDate;
+		: ItemData.InspectionDate;
 
 	CurrentItem->SetIncomingReportData(ReportData);
 }
