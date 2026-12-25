@@ -9,25 +9,48 @@ bool UACD_ItemGenerator::GenerateItemData(
 	FACD_AnomalyData& OutItemData)
 {
 	OutItemData = ItemTemplate;
-	OutItemData.AnomalyIDs.Reset();
-	OutItemData.PropertyIDs.Reset();
+	OutItemData.AnomalyTags = FGameplayTagContainer();
+	OutItemData.PropertyTags = FGameplayTagContainer();
 
-	TArray<FName> AvailableAnomalies = GetUniqueIDs(ItemTemplate.AvailableAnomalyIDs);
+	TArray<FGameplayTag> AvailableAnomalies = GetUniqueTags(ItemTemplate.AvailableAnomalyTags);
 	if (!AvailableAnomalies.IsEmpty() && !AnomalyDefinitions)
 	{
 		UE_LOG(LogTemp, Error, TEXT("Item '%s': AnomalyDefinitions is required for anomaly generation."), *ItemTemplate.ItemID.ToString());
 		return false;
 	}
 
+	// Индексируем строки по AnomalyTag, чтобы Row Name мог быть любым.
+	TMap<FGameplayTag, const FACD_AnomalyDefinition*> DefinitionsByTag;
+	if (AnomalyDefinitions)
+	{
+		AnomalyDefinitions->ForEachRow<FACD_AnomalyDefinition>(
+			TEXT("UACD_ItemGenerator::GenerateItemData"),
+			[&DefinitionsByTag](const FName& RowName, const FACD_AnomalyDefinition& Definition)
+			{
+				if (!Definition.AnomalyTag.IsValid())
+				{
+					UE_LOG(LogTemp, Warning, TEXT("Anomaly definition row '%s' has no valid AnomalyTag."), *RowName.ToString());
+					return;
+				}
+
+				if (DefinitionsByTag.Contains(Definition.AnomalyTag))
+				{
+					UE_LOG(LogTemp, Warning, TEXT("Anomaly tag '%s' is assigned to more than one definition row. Row '%s' is ignored."), *Definition.AnomalyTag.ToString(), *RowName.ToString());
+					return;
+				}
+
+				DefinitionsByTag.Add(Definition.AnomalyTag, &Definition);
+			});
+	}
+
 	// Неизвестные аномалии исключаются до выбора количества, чтобы генератор
 	// не создавал экземпляр с отсутствующим определением.
 	for (int32 Index = AvailableAnomalies.Num() - 1; Index >= 0; --Index)
 	{
-		const FName AnomalyID = AvailableAnomalies[Index];
-		const FString Context = FString::Printf(TEXT("Item '%s' anomaly validation"), *ItemTemplate.ItemID.ToString());
-		if (!AnomalyDefinitions->FindRow<FACD_AnomalyDefinition>(AnomalyID, Context, false))
+		const FGameplayTag& AnomalyTag = AvailableAnomalies[Index];
+		if (!DefinitionsByTag.Contains(AnomalyTag))
 		{
-			UE_LOG(LogTemp, Warning, TEXT("Item '%s': anomaly definition '%s' was not found."), *ItemTemplate.ItemID.ToString(), *AnomalyID.ToString());
+			UE_LOG(LogTemp, Warning, TEXT("Item '%s': anomaly definition for tag '%s' was not found."), *ItemTemplate.ItemID.ToString(), *AnomalyTag.ToString());
 			AvailableAnomalies.RemoveAtSwap(Index);
 		}
 	}
@@ -42,25 +65,27 @@ bool UACD_ItemGenerator::GenerateItemData(
 		return false;
 	}
 
-	OutItemData.AnomalyIDs = SelectRandomIDs(AvailableAnomalies, AnomalyCount);
+	const TArray<FGameplayTag> SelectedAnomalies = SelectRandomTags(AvailableAnomalies, AnomalyCount);
+	for (const FGameplayTag& AnomalyTag : SelectedAnomalies)
+	{
+		OutItemData.AnomalyTags.AddTag(AnomalyTag);
+	}
 
-	TArray<FName> CompatibleProperties = GetUniqueIDs(ItemTemplate.AvailablePropertyIDs);
+	TArray<FGameplayTag> CompatibleProperties = GetUniqueTags(ItemTemplate.AvailablePropertyTags);
 
 	// При нескольких аномалиях остаётся пересечение их списков:
 	// свойство должно быть совместимо с каждой выбранной аномалией.
-	for (const FName AnomalyID : OutItemData.AnomalyIDs)
+	for (const FGameplayTag& AnomalyTag : SelectedAnomalies)
 	{
-		const FString Context = FString::Printf(TEXT("Item '%s' property filtering"), *ItemTemplate.ItemID.ToString());
-		const FACD_AnomalyDefinition* Definition =
-			AnomalyDefinitions->FindRow<FACD_AnomalyDefinition>(AnomalyID, Context, false);
+		const FACD_AnomalyDefinition* Definition = DefinitionsByTag.FindRef(AnomalyTag);
 		if (!Definition)
 		{
 			return false;
 		}
 
-		CompatibleProperties.RemoveAll([Definition](const FName PropertyID)
+		CompatibleProperties.RemoveAll([Definition](const FGameplayTag& PropertyTag)
 		{
-			return !Definition->CompatiblePropertyIDs.Contains(PropertyID);
+			return !Definition->CompatiblePropertyTags.HasTag(PropertyTag);
 		});
 	}
 
@@ -74,7 +99,12 @@ bool UACD_ItemGenerator::GenerateItemData(
 		return false;
 	}
 
-	OutItemData.PropertyIDs = SelectRandomIDs(CompatibleProperties, PropertyCount);
+	const TArray<FGameplayTag> SelectedProperties = SelectRandomTags(CompatibleProperties, PropertyCount);
+	for (const FGameplayTag& PropertyTag : SelectedProperties)
+	{
+		OutItemData.PropertyTags.AddTag(PropertyTag);
+	}
+
 	return true;
 }
 
@@ -91,33 +121,36 @@ int32 UACD_ItemGenerator::GetRandomCount(int32 MinCount, int32 MaxCount, int32 A
 	return FMath::RandRange(ClampedMin, FMath::Min(ClampedMax, AvailableCount));
 }
 
-TArray<FName> UACD_ItemGenerator::SelectRandomIDs(const TArray<FName>& AvailableIDs, int32 Count)
+TArray<FGameplayTag> UACD_ItemGenerator::SelectRandomTags(const TArray<FGameplayTag>& AvailableTags, int32 Count)
 {
-	TArray<FName> RemainingIDs = AvailableIDs;
-	TArray<FName> SelectedIDs;
-	SelectedIDs.Reserve(Count);
+	TArray<FGameplayTag> RemainingTags = AvailableTags;
+	TArray<FGameplayTag> SelectedTags;
+	SelectedTags.Reserve(Count);
 
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
-		const int32 SelectedIndex = FMath::RandRange(0, RemainingIDs.Num() - 1);
-		SelectedIDs.Add(RemainingIDs[SelectedIndex]);
-		RemainingIDs.RemoveAtSwap(SelectedIndex);
+		const int32 SelectedIndex = FMath::RandRange(0, RemainingTags.Num() - 1);
+		SelectedTags.Add(RemainingTags[SelectedIndex]);
+		RemainingTags.RemoveAtSwap(SelectedIndex);
 	}
 
-	return SelectedIDs;
+	return SelectedTags;
 }
 
-TArray<FName> UACD_ItemGenerator::GetUniqueIDs(const TArray<FName>& SourceIDs)
+TArray<FGameplayTag> UACD_ItemGenerator::GetUniqueTags(const FGameplayTagContainer& SourceTags)
 {
-	TArray<FName> Result;
-	TSet<FName> SeenIDs;
+	TArray<FGameplayTag> SourceArray;
+	SourceTags.GetGameplayTagArray(SourceArray);
 
-	for (const FName ID : SourceIDs)
+	TArray<FGameplayTag> Result;
+	TSet<FGameplayTag> SeenTags;
+
+	for (const FGameplayTag& Tag : SourceArray)
 	{
-		if (!ID.IsNone() && !SeenIDs.Contains(ID))
+		if (Tag.IsValid() && !SeenTags.Contains(Tag))
 		{
-			SeenIDs.Add(ID);
-			Result.Add(ID);
+			SeenTags.Add(Tag);
+			Result.Add(Tag);
 		}
 	}
 

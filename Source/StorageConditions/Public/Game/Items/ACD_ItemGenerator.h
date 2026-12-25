@@ -27,6 +27,6 @@ public:
 private:
 
 	static int32 GetRandomCount(int32 MinCount, int32 MaxCount, int32 AvailableCount);
-	static TArray<FName> SelectRandomIDs(const TArray<FName>& AvailableIDs, int32 Count);
-	static TArray<FName> GetUniqueIDs(const TArray<FName>& SourceIDs);
+	static TArray<FGameplayTag> SelectRandomTags(const TArray<FGameplayTag>& AvailableTags, int32 Count);
+	static TArray<FGameplayTag> GetUniqueTags(const FGameplayTagContainer& SourceTags);
 };

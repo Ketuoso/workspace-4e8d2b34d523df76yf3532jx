@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
+#include "GameplayTagContainer.h"
 #include "ACD_GameData.generated.h"
 
 class UStaticMesh;
@@ -13,15 +14,15 @@ struct FACD_AnomalyDefinition : public FTableRowBase
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anomaly")
-	FName AnomalyID = NAME_None;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anomaly", meta = (Categories = "Anomaly"))
+	FGameplayTag AnomalyTag;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anomaly")
 	FText DisplayName;
 
-	// Если список пуст, аномалия не допускает начальных визуальных свойств.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anomaly")
-	TArray<FName> CompatiblePropertyIDs;
+	// Если контейнер пуст, аномалия не допускает начальных визуальных свойств.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anomaly", meta = (Categories = "Property.Visual"))
+	FGameplayTagContainer CompatiblePropertyTags;
 };
 
 USTRUCT(BlueprintType)
@@ -36,8 +37,8 @@ struct FACD_AnomalyData : public FTableRowBase
 	FText DisplayName;
 
 	// Доступные варианты для генерации конкретного экземпляра.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generation|Anomalies")
-	TArray<FName> AvailableAnomalyIDs;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generation|Anomalies", meta = (Categories = "Anomaly"))
+	FGameplayTagContainer AvailableAnomalyTags;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generation|Anomalies", meta = (ClampMin = "0"))
 	int32 MinAnomalyCount = 0;
@@ -45,8 +46,8 @@ struct FACD_AnomalyData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generation|Anomalies", meta = (ClampMin = "0"))
 	int32 MaxAnomalyCount = 1;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generation|Properties")
-	TArray<FName> AvailablePropertyIDs;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generation|Properties", meta = (Categories = "Property.Visual"))
+	FGameplayTagContainer AvailablePropertyTags;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generation|Properties", meta = (ClampMin = "0"))
 	int32 MinPropertyCount = 0;
@@ -56,10 +57,10 @@ struct FACD_AnomalyData : public FTableRowBase
 
 	// Результат генерации. В шаблоне DataTable эти поля не заполняются.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Generated")
-	TArray<FName> AnomalyIDs;
+	FGameplayTagContainer AnomalyTags;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Generated")
-	TArray<FName> PropertyIDs;
+	FGameplayTagContainer PropertyTags;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	TObjectPtr<UStaticMesh> Mesh = nullptr;
