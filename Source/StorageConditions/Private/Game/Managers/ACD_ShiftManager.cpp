@@ -11,7 +11,6 @@ AACD_ShiftManager::AACD_ShiftManager()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	ItemClass = AACD_ItemBase::StaticClass();
-
 	FormCode = NSLOCTEXT("ACD_Document", "DefaultFormCode", "ФОРМА ПК-04");
 	DestinationDepartment = NSLOCTEXT("ACD_Document", "DefaultDestination", "Отдел карантинного контроля и распределения ГБАО");
 	DefaultSeizureDate = NSLOCTEXT("ACD_Document", "DefaultSeizureDate", "17.08.56");
@@ -127,7 +126,6 @@ bool AACD_ShiftManager::CreateShiftItems()
 	{
 		return false;
 	}
-
 	for (int32 Index = 0; Index < MaxItemsPerShift; ++Index)
 	{
 		const FName RowName = RowNames[FMath::RandRange(0, RowNames.Num() - 1)];
@@ -247,6 +245,7 @@ void AACD_ShiftManager::BuildIncomingReportData()
 		InspectorObservationSettings,
 		AnomalyDefinitions,
 		PropertyDefinitions,
+		DocumentTextSets,
 		ReportData);
 
 	ReportData.InspectorID = InspectorProfile.InspectorID;
@@ -257,7 +256,6 @@ void AACD_ShiftManager::BuildIncomingReportData()
 	ReportData.SignatureText = InspectorProfile.SignatureText;
 	ReportData.FormCode = FormCode;
 	ReportData.DestinationDepartment = DestinationDepartment;
-
 	const FString ShiftText = FString::Printf(TEXT("%02d"), CurrentShiftNumber);
 	const FString ItemText = FString::Printf(TEXT("%03d"), CurrentItemIndex + 1);
 	ReportData.ShiftNumber = FText::FromString(ShiftText);
