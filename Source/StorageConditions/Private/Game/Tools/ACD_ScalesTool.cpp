@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "Game/Items/ACD_ItemBase.h"
+#include "Game/Player/ACD_PlayerController.h"
 #include "Game/UI/ACD_ScalesWidgetInterface.h"
 
 AACD_ScalesTool::AACD_ScalesTool()
@@ -17,7 +18,6 @@ AACD_ScalesTool::AACD_ScalesTool()
 void AACD_ScalesTool::Activated_Implementation(AACD_PlayerController* Interactor)
 {
 	Super::Activated_Implementation(Interactor);
-
 	if (!ScalesWidget && ScalesWidgetClass && Interactor)
 	{
 		ScalesWidget = CreateWidget<UUserWidget>(Interactor, ScalesWidgetClass);
@@ -26,7 +26,6 @@ void AACD_ScalesTool::Activated_Implementation(AACD_PlayerController* Interactor
 			ScalesWidget->AddToViewport(10);
 		}
 	}
-
 	SetWeight(0.0f, FText::GetEmpty());
 	SetStatus(NSLOCTEXT("ACD_Scales", "Ready", "НАЖМИТЕ ЛКМ ДЛЯ ВЗВЕШИВАНИЯ"));
 }
@@ -39,13 +38,11 @@ void AACD_ScalesTool::Deactivated_Implementation(AACD_PlayerController* Interact
 	}
 	bIsWeighing = false;
 	ItemToWeigh = nullptr;
-
 	if (ScalesWidget)
 	{
 		ScalesWidget->RemoveFromParent();
 		ScalesWidget = nullptr;
 	}
-
 	Super::Deactivated_Implementation(Interactor);
 }
 
@@ -64,19 +61,15 @@ void AACD_ScalesTool::PlaceItemOnPlatform(AACD_ItemBase* Item)
 	{
 		return;
 	}
-
 	const FRotator TargetRotation = InspectionPoint->GetComponentRotation();
 	Item->SetActorRotation(TargetRotation);
-
 	FVector TargetLocation = InspectionPoint->GetComponentLocation();
 	const FBox ItemBounds = Item->GetComponentsBoundingBox(true);
 	if (ItemBounds.IsValid)
 	{
-		// Смещение от pivot до нижней границы предмета в текущей ориентации.
 		const float PivotToBottom = Item->GetActorLocation().Z - ItemBounds.Min.Z;
 		TargetLocation.Z += PivotToBottom + SurfaceClearance;
 	}
-
 	IACD_Interactable::Execute_MoveItemToLocation(Item, TargetLocation, TargetRotation);
 }
 
@@ -91,23 +84,16 @@ void AACD_ScalesTool::StartWeighing(AACD_ItemBase* Item)
 		SetStatus(NSLOCTEXT("ACD_Scales", "NoItem", "ПРЕДМЕТ НЕ НАЙДЕН"));
 		return;
 	}
-
 	ItemToWeigh = Item;
 	bIsWeighing = true;
 	SetWeight(0.0f, FText::GetEmpty());
 	SetStatus(NSLOCTEXT("ACD_Scales", "Measuring", "ВЗВЕШИВАНИЕ..."));
-
 	if (WeighingDuration <= 0.0f)
 	{
 		CompleteWeighing();
 		return;
 	}
-	GetWorld()->GetTimerManager().SetTimer(
-		WeighingTimer,
-		this,
-		&AACD_ScalesTool::CompleteWeighing,
-		WeighingDuration,
-		false);
+	GetWorld()->GetTimerManager().SetTimer(WeighingTimer, this, &AACD_ScalesTool::CompleteWeighing, WeighingDuration, false);
 }
 
 void AACD_ScalesTool::CompleteWeighing()
@@ -118,11 +104,9 @@ void AACD_ScalesTool::CompleteWeighing()
 		SetStatus(NSLOCTEXT("ACD_Scales", "MeasurementFailed", "ИЗМЕРЕНИЕ НЕ ВЫПОЛНЕНО"));
 		return;
 	}
-
 	const float ActualMass = ItemToWeigh->GetItemData().ActualMassGrams;
 	const float SafePrecision = FMath::Max(0.01f, PrecisionGrams);
 	LastMeasuredMassGrams = FMath::RoundToFloat(ActualMass / SafePrecision) * SafePrecision;
-
 	int32 DecimalCount = 0;
 	if (SafePrecision < 0.1f)
 	{
@@ -132,7 +116,6 @@ void AACD_ScalesTool::CompleteWeighing()
 	{
 		DecimalCount = 1;
 	}
-
 	const FString MassString = FString::Printf(TEXT("%.*f г"), DecimalCount, LastMeasuredMassGrams);
 	SetWeight(LastMeasuredMassGrams, FText::FromString(MassString));
 	SetStatus(NSLOCTEXT("ACD_Scales", "Completed", "ВЗВЕШИВАНИЕ ЗАВЕРШЕНО"));

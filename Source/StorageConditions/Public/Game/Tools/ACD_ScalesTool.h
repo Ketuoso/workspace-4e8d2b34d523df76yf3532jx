@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Game/Tools/ACD_ToolBase.h"
+#include "TimerManager.h"
 #include "ACD_ScalesTool.generated.h"
 
 class AACD_ItemBase;
@@ -17,15 +18,12 @@ class STORAGECONDITIONS_API AACD_ScalesTool : public AACD_ToolBase
 public:
 
 	AACD_ScalesTool();
-
 	virtual void Activated_Implementation(AACD_PlayerController* Interactor) override;
 	virtual void Deactivated_Implementation(AACD_PlayerController* Interactor) override;
 
-	// Ставит предмет нижней границей меша на InspectionPoint независимо от pivot.
 	UFUNCTION(BlueprintCallable, Category = "Scales|Placement")
 	void PlaceItemOnPlatform(AACD_ItemBase* Item);
 
-	// Запускает одно измерение. Повторный вызов после завершения обновляет результат.
 	UFUNCTION(BlueprintCallable, Category = "Scales")
 	void StartWeighing(AACD_ItemBase* Item);
 
@@ -42,7 +40,6 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scales", meta = (ClampMin = "0.0"))
 	float WeighingDuration = 0.6f;
 
-	// 1 — обычные электронные весы, 0.1 — более точный будущий тир.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scales", meta = (ClampMin = "0.01"))
 	float PrecisionGrams = 1.0f;
 
@@ -51,18 +48,13 @@ protected:
 
 private:
 
-	UPROPERTY(Transient)
-	TObjectPtr<UUserWidget> ScalesWidget = nullptr;
-
-	UPROPERTY(Transient)
-	TObjectPtr<AACD_ItemBase> ItemToWeigh = nullptr;
-
+	UPROPERTY(Transient) TObjectPtr<UUserWidget> ScalesWidget = nullptr;
+	UPROPERTY(Transient) TObjectPtr<AACD_ItemBase> ItemToWeigh = nullptr;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Scales", meta = (AllowPrivateAccess = "true"))
 	float LastMeasuredMassGrams = 0.0f;
 
 	FTimerHandle WeighingTimer;
 	bool bIsWeighing = false;
-
 	void CompleteWeighing();
 	void SetStatus(const FText& StatusText);
 	void SetWeight(float MassGrams, const FText& MassText);
