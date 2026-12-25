@@ -83,17 +83,17 @@ private:
 	UPROPERTY(Transient)
 	TArray<FACD_AnomalyData> ShiftItems;
 
-	// Если не назначена, менеджер найдёт первую пневмотрубу на уровне.
 	UPROPERTY(EditAnywhere, Category = "References")
 	TObjectPtr<AACD_PneumaticTube> DeliveryTube = nullptr;
 
-	// Таблица шаблонов предметов.
 	UPROPERTY(EditAnywhere, Category = "Data")
 	TObjectPtr<UDataTable> AnomalyData = nullptr;
 
-	// Общие определения аномалий и совместимые с ними свойства.
 	UPROPERTY(EditAnywhere, Category = "Data")
 	TObjectPtr<UDataTable> AnomalyDefinitions = nullptr;
+
+	UPROPERTY(EditAnywhere, Category = "Data")
+	TObjectPtr<UDataTable> PropertyDefinitions = nullptr;
 
 	UPROPERTY(EditAnywhere, Category = "Data")
 	TObjectPtr<UDataTable> InspectorData = nullptr;
@@ -101,7 +101,6 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Spawn")
 	TSubclassOf<AACD_ItemBase> ItemClass;
 
-	// Используются только как запасной вариант, если на уровне нет пневмотрубы.
 	UPROPERTY(EditAnywhere, Category = "Spawn|Fallback")
 	FVector SpawnPoint = FVector::ZeroVector;
 
@@ -126,10 +125,10 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Document")
 	FText DestinationDepartment;
 
-	UPROPERTY(EditAnywhere, Category = "Document")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document")
 	FText DefaultSeizureDate;
 
-	UPROPERTY(EditAnywhere, Category = "Document")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Document")
 	FText DefaultInspectionDate;
 
 	UPROPERTY(EditAnywhere, Category = "Document|Inspector Observations")

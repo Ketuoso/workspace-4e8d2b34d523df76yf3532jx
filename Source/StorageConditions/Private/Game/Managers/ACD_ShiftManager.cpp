@@ -21,20 +21,14 @@ AACD_ShiftManager::AACD_ShiftManager()
 void AACD_ShiftManager::BeginPlay()
 {
 	Super::BeginPlay();
-
 	if (!DeliveryTube)
 	{
 		DeliveryTube = Cast<AACD_PneumaticTube>(UGameplayStatics::GetActorOfClass(GetWorld(), AACD_PneumaticTube::StaticClass()));
 	}
-
 	if (DeliveryTube)
 	{
 		DeliveryTube->OnArrivalCompleted.AddDynamic(this, &AACD_ShiftManager::HandleArrivalCompleted);
 		DeliveryTube->OnDepartureCompleted.AddDynamic(this, &AACD_ShiftManager::HandleDepartureCompleted);
-	}
-	else
-	{
-		UE_LOG(LogTemp, Warning, TEXT("AACD_ShiftManager: no pneumatic tube found. Items will be delivered instantly."));
 	}
 }
 
@@ -45,7 +39,6 @@ void AACD_ShiftManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		DeliveryTube->OnArrivalCompleted.RemoveDynamic(this, &AACD_ShiftManager::HandleArrivalCompleted);
 		DeliveryTube->OnDepartureCompleted.RemoveDynamic(this, &AACD_ShiftManager::HandleDepartureCompleted);
 	}
-
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -56,9 +49,7 @@ FVector AACD_ShiftManager::GetSpawnPoint() const
 
 FTransform AACD_ShiftManager::GetItemSpawnTransform() const
 {
-	return IsValid(DeliveryTube)
-		? DeliveryTube->GetItemSpawnTransform()
-		: FTransform(SpawnRotation, SpawnPoint);
+	return IsValid(DeliveryTube) ? DeliveryTube->GetItemSpawnTransform() : FTransform(SpawnRotation, SpawnPoint);
 }
 
 void AACD_ShiftManager::StartShift()
@@ -67,7 +58,6 @@ void AACD_ShiftManager::StartShift()
 	{
 		return;
 	}
-
 	CurrentItemIndex = 0;
 	SetShiftState(EACD_ShiftState::ItemTransition);
 	BeginCurrentItemDelivery();
@@ -79,20 +69,11 @@ void AACD_ShiftManager::SubmitCurrentItem()
 	{
 		return;
 	}
-
 	SetShiftState(EACD_ShiftState::ItemTransition);
-
 	if (DeliveryTube)
 	{
-		// Возвращаем предмет в капсулу до закрытия дверцы и запуска отправки.
 		const FTransform TubeSpawnTransform = DeliveryTube->GetItemSpawnTransform();
-		CurrentItem->SetActorLocationAndRotation(
-			TubeSpawnTransform.GetLocation(),
-			TubeSpawnTransform.GetRotation().Rotator(),
-			false,
-			nullptr,
-			ETeleportType::TeleportPhysics);
-
+		CurrentItem->SetActorLocationAndRotation(TubeSpawnTransform.GetLocation(), TubeSpawnTransform.GetRotation().Rotator(), false, nullptr, ETeleportType::TeleportPhysics);
 		DeliveryTube->PlayDeparture();
 	}
 	else
@@ -116,7 +97,6 @@ void AACD_ShiftManager::RestartLevel()
 	{
 		return;
 	}
-
 	const FString CurrentLevelName = UGameplayStatics::GetCurrentLevelName(World, true);
 	if (!CurrentLevelName.IsEmpty())
 	{
@@ -130,7 +110,6 @@ void AACD_ShiftManager::SetShiftState(EACD_ShiftState NewState)
 	{
 		return;
 	}
-
 	CurrentShiftState = NewState;
 	OnShiftStateChanged.Broadcast(NewState);
 }
@@ -138,17 +117,14 @@ void AACD_ShiftManager::SetShiftState(EACD_ShiftState NewState)
 bool AACD_ShiftManager::CreateShiftItems()
 {
 	ShiftItems.Reset();
-
 	if (!AnomalyData)
 	{
 		UE_LOG(LogTemp, Error, TEXT("AACD_ShiftManager: AnomalyData is not assigned."));
 		return false;
 	}
-
 	const TArray<FName> RowNames = AnomalyData->GetRowNames();
 	if (RowNames.IsEmpty())
 	{
-		UE_LOG(LogTemp, Error, TEXT("AACD_ShiftManager: AnomalyData contains no rows."));
 		return false;
 	}
 
@@ -160,21 +136,17 @@ bool AACD_ShiftManager::CreateShiftItems()
 		{
 			continue;
 		}
-
 		FACD_AnomalyData NewItemData;
-		if (!UACD_ItemGenerator::GenerateItemData(*Row, AnomalyDefinitions, NewItemData))
+		if (!UACD_ItemGenerator::GenerateItemData(*Row, AnomalyDefinitions, PropertyDefinitions, NewItemData))
 		{
 			continue;
 		}
-
 		if (NewItemData.ItemID.IsNone())
 		{
 			NewItemData.ItemID = RowName;
 		}
-
 		ShiftItems.Add(MoveTemp(NewItemData));
 	}
-
 	return !ShiftItems.IsEmpty();
 }
 
@@ -185,28 +157,20 @@ bool AACD_ShiftManager::SpawnCurrentItem()
 	{
 		return false;
 	}
-
-	const FTransform SpawnTransform = IsValid(DeliveryTube)
-		? DeliveryTube->GetItemSpawnTransform()
-		: FTransform(SpawnRotation, SpawnPoint);
-
+	const FTransform SpawnTransform = IsValid(DeliveryTube) ? DeliveryTube->GetItemSpawnTransform() : FTransform(SpawnRotation, SpawnPoint);
 	CurrentItem = World->SpawnActorDeferred<AACD_ItemBase>(ItemClass, SpawnTransform);
 	if (!CurrentItem)
 	{
-		UE_LOG(LogTemp, Error, TEXT("AACD_ShiftManager: failed to spawn item at index %d."), CurrentItemIndex);
 		return false;
 	}
-
 	CurrentItem->SetItemData(ShiftItems[CurrentItemIndex]);
 	AssignRandomInspectorProfile();
 	BuildIncomingReportData();
 	UGameplayStatics::FinishSpawningActor(CurrentItem, SpawnTransform);
-
 	if (DeliveryTube)
 	{
 		CurrentItem->SetActorHiddenInGame(true);
 	}
-
 	OnCurrentItemChanged.Broadcast(CurrentItem);
 	return true;
 }
@@ -218,7 +182,6 @@ void AACD_ShiftManager::BeginCurrentItemDelivery()
 		SetShiftState(CurrentItemIndex == 0 ? EACD_ShiftState::NotStarted : EACD_ShiftState::ReadyToFinish);
 		return;
 	}
-
 	if (DeliveryTube)
 	{
 		DeliveryTube->PlayArrival(CurrentItem);
@@ -235,16 +198,13 @@ void AACD_ShiftManager::AdvanceToNextItem()
 	{
 		CurrentItem->Destroy();
 	}
-
 	CurrentItem = nullptr;
 	OnCurrentItemChanged.Broadcast(nullptr);
-
 	if (!ShiftItems.IsValidIndex(CurrentItemIndex + 1))
 	{
 		SetShiftState(EACD_ShiftState::ReadyToFinish);
 		return;
 	}
-
 	++CurrentItemIndex;
 	BeginCurrentItemDelivery();
 }
@@ -253,24 +213,19 @@ bool AACD_ShiftManager::AssignRandomInspectorProfile()
 {
 	if (!CurrentItem || !InspectorData)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("AACD_ShiftManager: InspectorData is not assigned."));
 		return false;
 	}
-
 	const TArray<FName> RowNames = InspectorData->GetRowNames();
 	if (RowNames.IsEmpty())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("AACD_ShiftManager: InspectorData contains no rows."));
 		return false;
 	}
-
 	const FName RowName = RowNames[FMath::RandRange(0, RowNames.Num() - 1)];
 	const FACD_InspectorProfile* Profile = InspectorData->FindRow<FACD_InspectorProfile>(RowName, TEXT("AACD_ShiftManager::AssignRandomInspectorProfile"));
 	if (!Profile)
 	{
 		return false;
 	}
-
 	FACD_InspectorProfile SelectedProfile = *Profile;
 	SelectedProfile.InspectorID = RowName;
 	CurrentItem->SetInspectorProfile(SelectedProfile);
@@ -283,21 +238,16 @@ void AACD_ShiftManager::BuildIncomingReportData()
 	{
 		return;
 	}
-
 	const FACD_AnomalyData ItemData = CurrentItem->GetItemData();
 	const FACD_InspectorProfile InspectorProfile = CurrentItem->GetInspectorProfile();
 	FACD_IncomingReportData ReportData;
 
-	ReportData.ItemID = ItemData.ItemID;
-	ReportData.ItemDisplayName = ItemData.DisplayName;
-	ReportData.ObjectDescription = ItemData.ObjectDescription;
-	ReportData.DocumentedMass = ItemData.DocumentedMass;
-	ReportData.ExternalSigns = ItemData.ExternalSigns;
-	ReportData.InitialAssessment = ItemData.InitialAssessment;
-	ReportData.SeizureCircumstances = ItemData.SeizureCircumstances;
-	ReportData.AnomalyActivity = ItemData.AnomalyActivity;
-	ReportData.AnomalyBasis = ItemData.AnomalyBasis;
-	ReportData.InspectorConclusion = ItemData.InspectorConclusion;
+	UACD_InspectorObservationGenerator::GenerateReportContent(
+		ItemData,
+		InspectorObservationSettings,
+		AnomalyDefinitions,
+		PropertyDefinitions,
+		ReportData);
 
 	ReportData.InspectorID = InspectorProfile.InspectorID;
 	ReportData.InspectorDisplayName = InspectorProfile.DisplayName;
@@ -305,32 +255,18 @@ void AACD_ShiftManager::BuildIncomingReportData()
 	ReportData.TerritorialOffice = InspectorProfile.TerritorialOffice;
 	ReportData.InspectionUnit = InspectorProfile.InspectionUnit;
 	ReportData.SignatureText = InspectorProfile.SignatureText;
-
 	ReportData.FormCode = FormCode;
 	ReportData.DestinationDepartment = DestinationDepartment;
-
-	UACD_InspectorObservationGenerator::GenerateObservations(
-		ItemData,
-		InspectorObservationSettings,
-		ReportData.DocumentedPropertyTags,
-		ReportData.DocumentedAnomalyTags);
 
 	const FString ShiftText = FString::Printf(TEXT("%02d"), CurrentShiftNumber);
 	const FString ItemText = FString::Printf(TEXT("%03d"), CurrentItemIndex + 1);
 	ReportData.ShiftNumber = FText::FromString(ShiftText);
 	ReportData.ItemNumber = FText::FromString(ItemText);
 	ReportData.ObjectNumber = FText::FromString(FString::Printf(TEXT("%s-%s"), *ShiftText, *ItemText));
-	ReportData.RegistrationNumber = FText::FromString(
-		FString::Printf(TEXT("%s/%04d"), *RegistrationPrefix, NextRegistrationNumber));
+	ReportData.RegistrationNumber = FText::FromString(FString::Printf(TEXT("%s/%04d"), *RegistrationPrefix, NextRegistrationNumber));
 	++NextRegistrationNumber;
-
-	ReportData.SeizureDate = ItemData.SeizureDate.IsEmpty()
-		? DefaultSeizureDate
-		: ItemData.SeizureDate;
-	ReportData.InspectionDate = ItemData.InspectionDate.IsEmpty()
-		? DefaultInspectionDate
-		: ItemData.InspectionDate;
-
+	ReportData.SeizureDate = ItemData.SeizureDate.IsEmpty() ? DefaultSeizureDate : ItemData.SeizureDate;
+	ReportData.InspectionDate = ItemData.InspectionDate.IsEmpty() ? DefaultInspectionDate : ItemData.InspectionDate;
 	CurrentItem->SetIncomingReportData(ReportData);
 }
 
