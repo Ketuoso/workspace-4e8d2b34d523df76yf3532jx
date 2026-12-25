@@ -7,7 +7,7 @@ public class StorageConditions : ModuleRules
 	public StorageConditions(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-	
+
 		PublicDependencyModuleNames.AddRange(new string[] {"Core",
     "CoreUObject",
     "Engine",
@@ -23,7 +23,7 @@ public class StorageConditions : ModuleRules
 
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
-		
+
 		// Uncomment if you are using online features
 		// PrivateDependencyModuleNames.AddRange(new string[] { "OnlineSubsystem" });
 
