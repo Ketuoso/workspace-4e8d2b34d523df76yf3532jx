@@ -6,11 +6,13 @@
 bool UACD_ItemGenerator::GenerateItemData(
 	const FACD_AnomalyData& ItemTemplate,
 	const UDataTable* AnomalyDefinitions,
+	const UDataTable* PropertyDefinitions,
 	FACD_AnomalyData& OutItemData)
 {
 	OutItemData = ItemTemplate;
 	OutItemData.AnomalyTags = FGameplayTagContainer();
 	OutItemData.PropertyTags = FGameplayTagContainer();
+	OutItemData.ActualMassGrams = FMath::Max(0.0f, ItemTemplate.BaseMassGrams);
 
 	TArray<FGameplayTag> AvailableAnomalies = GetUniqueTags(ItemTemplate.AvailableAnomalyTags);
 	if (!AvailableAnomalies.IsEmpty() && !AnomalyDefinitions)
@@ -19,41 +21,25 @@ bool UACD_ItemGenerator::GenerateItemData(
 		return false;
 	}
 
-	// Индексируем строки по AnomalyTag, чтобы Row Name мог быть любым.
 	TMap<FGameplayTag, const FACD_AnomalyDefinition*> DefinitionsByTag;
 	if (AnomalyDefinitions)
 	{
 		const TArray<FName> RowNames = AnomalyDefinitions->GetRowNames();
 		for (const FName& RowName : RowNames)
 		{
-			const FACD_AnomalyDefinition* Definition =
-				AnomalyDefinitions->FindRow<FACD_AnomalyDefinition>(
-					RowName,
-					TEXT("UACD_ItemGenerator::GenerateItemData"),
-					false);
-			if (!Definition)
+			const FACD_AnomalyDefinition* Definition = AnomalyDefinitions->FindRow<FACD_AnomalyDefinition>(
+				RowName, TEXT("UACD_ItemGenerator::GenerateItemData"), false);
+			if (!Definition || !Definition->AnomalyTag.IsValid())
 			{
 				continue;
 			}
-
-			if (!Definition->AnomalyTag.IsValid())
+			if (!DefinitionsByTag.Contains(Definition->AnomalyTag))
 			{
-				UE_LOG(LogTemp, Warning, TEXT("Anomaly definition row '%s' has no valid AnomalyTag."), *RowName.ToString());
-				continue;
+				DefinitionsByTag.Add(Definition->AnomalyTag, Definition);
 			}
-
-			if (DefinitionsByTag.Contains(Definition->AnomalyTag))
-			{
-				UE_LOG(LogTemp, Warning, TEXT("Anomaly tag '%s' is assigned to more than one definition row. Row '%s' is ignored."), *Definition->AnomalyTag.ToString(), *RowName.ToString());
-				continue;
-			}
-
-			DefinitionsByTag.Add(Definition->AnomalyTag, Definition);
 		}
 	}
 
-	// Неизвестные аномалии исключаются до выбора количества, чтобы генератор
-	// не создавал экземпляр с отсутствующим определением.
 	for (int32 Index = AvailableAnomalies.Num() - 1; Index >= 0; --Index)
 	{
 		const FGameplayTag& AnomalyTag = AvailableAnomalies[Index];
@@ -64,13 +50,9 @@ bool UACD_ItemGenerator::GenerateItemData(
 		}
 	}
 
-	const int32 AnomalyCount = GetRandomCount(
-		ItemTemplate.MinAnomalyCount,
-		ItemTemplate.MaxAnomalyCount,
-		AvailableAnomalies.Num());
+	const int32 AnomalyCount = GetRandomCount(ItemTemplate.MinAnomalyCount, ItemTemplate.MaxAnomalyCount, AvailableAnomalies.Num());
 	if (AnomalyCount < 0)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Item '%s': not enough valid anomalies to satisfy MinAnomalyCount."), *ItemTemplate.ItemID.ToString());
 		return false;
 	}
 
@@ -78,12 +60,13 @@ bool UACD_ItemGenerator::GenerateItemData(
 	for (const FGameplayTag& AnomalyTag : SelectedAnomalies)
 	{
 		OutItemData.AnomalyTags.AddTag(AnomalyTag);
+		if (const FACD_AnomalyDefinition* Definition = DefinitionsByTag.FindRef(AnomalyTag))
+		{
+			OutItemData.ActualMassGrams *= GetRandomMultiplier(Definition->MassMultiplierRange);
+		}
 	}
 
 	TArray<FGameplayTag> CompatibleProperties = GetUniqueTags(ItemTemplate.AvailablePropertyTags);
-
-	// При нескольких аномалиях остаётся пересечение их списков:
-	// свойство должно быть совместимо с каждой выбранной аномалией.
 	for (const FGameplayTag& AnomalyTag : SelectedAnomalies)
 	{
 		const FACD_AnomalyDefinition* Definition = DefinitionsByTag.FindRef(AnomalyTag);
@@ -91,27 +74,41 @@ bool UACD_ItemGenerator::GenerateItemData(
 		{
 			return false;
 		}
-
 		CompatibleProperties.RemoveAll([Definition](const FGameplayTag& PropertyTag)
 		{
 			return !Definition->CompatiblePropertyTags.HasTag(PropertyTag);
 		});
 	}
 
-	const int32 PropertyCount = GetRandomCount(
-		ItemTemplate.MinPropertyCount,
-		ItemTemplate.MaxPropertyCount,
-		CompatibleProperties.Num());
+	const int32 PropertyCount = GetRandomCount(ItemTemplate.MinPropertyCount, ItemTemplate.MaxPropertyCount, CompatibleProperties.Num());
 	if (PropertyCount < 0)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Item '%s': selected anomalies leave too few compatible properties."), *ItemTemplate.ItemID.ToString());
 		return false;
+	}
+
+	TMap<FGameplayTag, const FACD_PropertyDefinition*> PropertyDefinitionsByTag;
+	if (PropertyDefinitions)
+	{
+		const TArray<FName> RowNames = PropertyDefinitions->GetRowNames();
+		for (const FName& RowName : RowNames)
+		{
+			const FACD_PropertyDefinition* Definition = PropertyDefinitions->FindRow<FACD_PropertyDefinition>(
+				RowName, TEXT("UACD_ItemGenerator property definitions"), false);
+			if (Definition && Definition->PropertyTag.IsValid() && !PropertyDefinitionsByTag.Contains(Definition->PropertyTag))
+			{
+				PropertyDefinitionsByTag.Add(Definition->PropertyTag, Definition);
+			}
+		}
 	}
 
 	const TArray<FGameplayTag> SelectedProperties = SelectRandomTags(CompatibleProperties, PropertyCount);
 	for (const FGameplayTag& PropertyTag : SelectedProperties)
 	{
 		OutItemData.PropertyTags.AddTag(PropertyTag);
+		if (const FACD_PropertyDefinition* Definition = PropertyDefinitionsByTag.FindRef(PropertyTag))
+		{
+			OutItemData.ActualMassGrams *= GetRandomMultiplier(Definition->MassMultiplierRange);
+		}
 	}
 
 	return true;
@@ -121,12 +118,10 @@ int32 UACD_ItemGenerator::GetRandomCount(int32 MinCount, int32 MaxCount, int32 A
 {
 	const int32 ClampedMin = FMath::Max(0, MinCount);
 	const int32 ClampedMax = FMath::Max(ClampedMin, MaxCount);
-
 	if (ClampedMin > AvailableCount)
 	{
 		return -1;
 	}
-
 	return FMath::RandRange(ClampedMin, FMath::Min(ClampedMax, AvailableCount));
 }
 
@@ -135,14 +130,12 @@ TArray<FGameplayTag> UACD_ItemGenerator::SelectRandomTags(const TArray<FGameplay
 	TArray<FGameplayTag> RemainingTags = AvailableTags;
 	TArray<FGameplayTag> SelectedTags;
 	SelectedTags.Reserve(Count);
-
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
 		const int32 SelectedIndex = FMath::RandRange(0, RemainingTags.Num() - 1);
 		SelectedTags.Add(RemainingTags[SelectedIndex]);
 		RemainingTags.RemoveAtSwap(SelectedIndex);
 	}
-
 	return SelectedTags;
 }
 
@@ -150,10 +143,8 @@ TArray<FGameplayTag> UACD_ItemGenerator::GetUniqueTags(const FGameplayTagContain
 {
 	TArray<FGameplayTag> SourceArray;
 	SourceTags.GetGameplayTagArray(SourceArray);
-
 	TArray<FGameplayTag> Result;
 	TSet<FGameplayTag> SeenTags;
-
 	for (const FGameplayTag& Tag : SourceArray)
 	{
 		if (Tag.IsValid() && !SeenTags.Contains(Tag))
@@ -162,6 +153,12 @@ TArray<FGameplayTag> UACD_ItemGenerator::GetUniqueTags(const FGameplayTagContain
 			Result.Add(Tag);
 		}
 	}
-
 	return Result;
+}
+
+float UACD_ItemGenerator::GetRandomMultiplier(FVector2D Range)
+{
+	const float Min = FMath::Max(0.0f, FMath::Min(Range.X, Range.Y));
+	const float Max = FMath::Max(Min, FMath::Max(Range.X, Range.Y));
+	return FMath::FRandRange(Min, Max);
 }

@@ -16,12 +16,11 @@ class STORAGECONDITIONS_API UACD_ItemGenerator : public UBlueprintFunctionLibrar
 
 public:
 
-	// Сначала выбирает аномалии, затем только совместимые с ними свойства.
-	// Возвращает false, если обязательные минимальные количества невозможно выполнить.
 	UFUNCTION(BlueprintCallable, Category = "Item|Generation")
 	static bool GenerateItemData(
 		const FACD_AnomalyData& ItemTemplate,
 		const UDataTable* AnomalyDefinitions,
+		const UDataTable* PropertyDefinitions,
 		FACD_AnomalyData& OutItemData);
 
 private:
@@ -29,4 +28,5 @@ private:
 	static int32 GetRandomCount(int32 MinCount, int32 MaxCount, int32 AvailableCount);
 	static TArray<FGameplayTag> SelectRandomTags(const TArray<FGameplayTag>& AvailableTags, int32 Count);
 	static TArray<FGameplayTag> GetUniqueTags(const FGameplayTagContainer& SourceTags);
+	static float GetRandomMultiplier(FVector2D Range);
 };
