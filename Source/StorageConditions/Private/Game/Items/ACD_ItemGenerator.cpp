@@ -23,24 +23,33 @@ bool UACD_ItemGenerator::GenerateItemData(
 	TMap<FGameplayTag, const FACD_AnomalyDefinition*> DefinitionsByTag;
 	if (AnomalyDefinitions)
 	{
-		AnomalyDefinitions->ForEachRow<FACD_AnomalyDefinition>(
-			TEXT("UACD_ItemGenerator::GenerateItemData"),
-			[&DefinitionsByTag](const FName& RowName, const FACD_AnomalyDefinition& Definition)
+		const TArray<FName> RowNames = AnomalyDefinitions->GetRowNames();
+		for (const FName& RowName : RowNames)
+		{
+			const FACD_AnomalyDefinition* Definition =
+				AnomalyDefinitions->FindRow<FACD_AnomalyDefinition>(
+					RowName,
+					TEXT("UACD_ItemGenerator::GenerateItemData"),
+					false);
+			if (!Definition)
 			{
-				if (!Definition.AnomalyTag.IsValid())
-				{
-					UE_LOG(LogTemp, Warning, TEXT("Anomaly definition row '%s' has no valid AnomalyTag."), *RowName.ToString());
-					return;
-				}
+				continue;
+			}
 
-				if (DefinitionsByTag.Contains(Definition.AnomalyTag))
-				{
-					UE_LOG(LogTemp, Warning, TEXT("Anomaly tag '%s' is assigned to more than one definition row. Row '%s' is ignored."), *Definition.AnomalyTag.ToString(), *RowName.ToString());
-					return;
-				}
+			if (!Definition->AnomalyTag.IsValid())
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Anomaly definition row '%s' has no valid AnomalyTag."), *RowName.ToString());
+				continue;
+			}
 
-				DefinitionsByTag.Add(Definition.AnomalyTag, &Definition);
-			});
+			if (DefinitionsByTag.Contains(Definition->AnomalyTag))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Anomaly tag '%s' is assigned to more than one definition row. Row '%s' is ignored."), *Definition->AnomalyTag.ToString(), *RowName.ToString());
+				continue;
+			}
+
+			DefinitionsByTag.Add(Definition->AnomalyTag, Definition);
+		}
 	}
 
 	// Неизвестные аномалии исключаются до выбора количества, чтобы генератор
