@@ -71,6 +71,18 @@ void AACD_ToolBase::GetInspectorPoint_Implementation(FVector& OutTargetLocation,
 
 	OutTargetLocation = InspectorPoint->GetComponentLocation();
 	OutTargetRotation = InspectorPoint->GetComponentRotation();
+
+	if (!InspectionPoint)
+	{
+		return;
+	}
+
+	const FVector LookDirection = InspectionPoint->GetComponentLocation() - OutTargetLocation;
+	if (!LookDirection.IsNearlyZero())
+	{
+		// Камера должна смотреть на рабочую зону, а не зависеть от ручного поворота InspectorPoint.
+		OutTargetRotation = LookDirection.Rotation();
+	}
 }
 
 void AACD_ToolBase::GetInspectionPoint_Implementation(FVector& OutTargetLocation, FRotator& OutTargetRotation)
@@ -105,6 +117,5 @@ FText AACD_ToolBase::GetToolDisplayName() const
 		return FText::GetEmpty();
 	}
 }
-
 
 

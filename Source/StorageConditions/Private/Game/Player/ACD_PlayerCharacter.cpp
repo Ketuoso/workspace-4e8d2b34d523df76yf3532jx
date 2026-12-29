@@ -44,6 +44,8 @@ void AACD_PlayerCharacter::ApplyFirstPersonRotationSettings()
 	if (CameraSpringArm)
 	{
 		CameraSpringArm->bUsePawnControlRotation = false;
+		// Положение камеры следует за капсулой, а мировой поворот — нет.
+		CameraSpringArm->SetUsingAbsoluteRotation(true);
 	}
 
 	if (Camera)
@@ -62,14 +64,10 @@ void AACD_PlayerCharacter::MoveToTool(FVector TargetLocation, FRotator TargetRot
 		MovementComponent->SetMovementMode(MOVE_None);
 	}
 
-	// InspectorPoint определяет только положение по XY и направление камеры.
-	// Высоту оставляем от текущего положения игрока, а не от точки инструмента.
-	TargetLocation.Z = GetActorLocation().Z;
 	SetActorLocation(TargetLocation, false, nullptr, ETeleportType::TeleportPhysics);
 
 	if (CameraSpringArm)
 	{
-		// InspectorPoint хранит мировой поворот, поэтому относительный поворот здесь не подходит.
 		CameraSpringArm->SetWorldRotation(TargetRotation);
 	}
 }
@@ -134,10 +132,10 @@ void AACD_PlayerCharacter::AddLookInput(FVector2D ActionValue)
 		return;
 	}
 
-	FRotator NewRotation = CameraSpringArm->GetRelativeRotation();
+	FRotator NewRotation = CameraSpringArm->GetComponentRotation();
 	NewRotation.Pitch = FMath::Clamp(NewRotation.Pitch + ActionValue.Y * LookSensitivity, MinPitch, MaxPitch);
 	NewRotation.Yaw += ActionValue.X * LookSensitivity;
 	NewRotation.Roll = 0.0;
 
-	CameraSpringArm->SetRelativeRotation(NewRotation);
+	CameraSpringArm->SetWorldRotation(NewRotation);
 }
