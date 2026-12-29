@@ -2,6 +2,7 @@
 
 #include "Game/Player/ACD_PlayerCharacter.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Camera/CameraComponent.h"
 
@@ -9,17 +10,36 @@ AACD_PlayerCharacter::AACD_PlayerCharacter()
 {
 	PrimaryActorTick.bCanEverTick = false;
 
+	// Камерой управляет только SpringArm. Автоматический поворот капсулы создаёт
+	// обратную связь с движением относительно камеры и может привести к вращению по кругу.
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationYaw = false;
+	bUseControllerRotationRoll = false;
+
+	if (UCharacterMovementComponent* MovementComponent = GetCharacterMovement())
+	{
+		MovementComponent->bOrientRotationToMovement = false;
+		MovementComponent->bUseControllerDesiredRotation = false;
+	}
+
 	CameraSpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraSpringArm"));
 	CameraSpringArm->SetupAttachment(GetCapsuleComponent());
 	CameraSpringArm->TargetArmLength = 0.0f;
 	CameraSpringArm->bDoCollisionTest = false;
+	CameraSpringArm->bUsePawnControlRotation = false;
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(CameraSpringArm);
+	Camera->bUsePawnControlRotation = false;
 }
 
 void AACD_PlayerCharacter::MoveToTool(FVector TargetLocation, FRotator TargetRotation)
 {
+	if (UCharacterMovementComponent* MovementComponent = GetCharacterMovement())
+	{
+		MovementComponent->StopMovementImmediately();
+	}
+
 	SetActorLocation(TargetLocation, false, nullptr, ETeleportType::TeleportPhysics);
 
 	if (CameraSpringArm)
