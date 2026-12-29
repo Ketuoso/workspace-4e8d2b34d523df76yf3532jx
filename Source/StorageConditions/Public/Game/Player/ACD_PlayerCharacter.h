@@ -6,7 +6,6 @@
 #include "GameFramework/Character.h"
 #include "ACD_PlayerCharacter.generated.h"
 
-class USpringArmComponent;
 class UCameraComponent;
 
 UCLASS()
@@ -29,10 +28,11 @@ protected:
 	virtual void BeginPlay() override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
-	TObjectPtr<USpringArmComponent> CameraSpringArm = nullptr;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<UCameraComponent> Camera = nullptr;
+
+	// Высота камеры относительно центра капсулы.
+	UPROPERTY(EditAnywhere, Category = "Camera")
+	float EyeHeight = 70.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Camera")
 	float LookSensitivity = 2.0f;

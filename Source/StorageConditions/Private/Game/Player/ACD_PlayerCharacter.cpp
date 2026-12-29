@@ -1,7 +1,6 @@
 // Ketuoso Games
 
 #include "Game/Player/ACD_PlayerCharacter.h"
-#include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Camera/CameraComponent.h"
@@ -10,13 +9,8 @@ AACD_PlayerCharacter::AACD_PlayerCharacter()
 {
 	PrimaryActorTick.bCanEverTick = false;
 
-	CameraSpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraSpringArm"));
-	CameraSpringArm->SetupAttachment(GetCapsuleComponent());
-	CameraSpringArm->TargetArmLength = 0.0f;
-	CameraSpringArm->bDoCollisionTest = false;
-
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
-	Camera->SetupAttachment(CameraSpringArm);
+	Camera->SetupAttachment(GetCapsuleComponent());
 
 	ApplyFirstPersonRotationSettings();
 }
@@ -41,16 +35,12 @@ void AACD_PlayerCharacter::ApplyFirstPersonRotationSettings()
 		MovementComponent->bUseControllerDesiredRotation = false;
 	}
 
-	if (CameraSpringArm)
-	{
-		CameraSpringArm->bUsePawnControlRotation = false;
-		// Положение камеры следует за капсулой, а мировой поворот — нет.
-		CameraSpringArm->SetUsingAbsoluteRotation(true);
-	}
-
 	if (Camera)
 	{
+		Camera->SetRelativeLocation(FVector(0.0f, 0.0f, EyeHeight));
 		Camera->bUsePawnControlRotation = false;
+		// Положение камеры следует за капсулой, а мировой поворот — нет.
+		Camera->SetUsingAbsoluteRotation(true);
 	}
 }
 
@@ -64,19 +54,28 @@ void AACD_PlayerCharacter::MoveToTool(FVector TargetLocation, FRotator TargetRot
 		MovementComponent->SetMovementMode(MOVE_None);
 	}
 
-	SetActorLocation(TargetLocation, false, nullptr, ETeleportType::TeleportPhysics);
-
-	if (CameraSpringArm)
+	// InspectorPoint задаёт мировую позицию камеры. Актер смещается ниже,
+	// чтобы после телепортации камера оказалась точно в этой позиции.
+	FVector ActorTargetLocation = TargetLocation;
+	if (Camera)
 	{
-		CameraSpringArm->SetWorldRotation(TargetRotation);
+		const FVector CameraOffset = Camera->GetComponentLocation() - GetActorLocation();
+		ActorTargetLocation -= CameraOffset;
+	}
+
+	SetActorLocation(ActorTargetLocation, false, nullptr, ETeleportType::TeleportPhysics);
+
+	if (Camera)
+	{
+		Camera->SetWorldRotation(TargetRotation);
 	}
 }
 
 void AACD_PlayerCharacter::SaveFreeRoamState()
 {
 	SavedFreeRoamLocation = GetActorLocation();
-	SavedFreeRoamCameraRotation = CameraSpringArm
-		? CameraSpringArm->GetComponentRotation()
+	SavedFreeRoamCameraRotation = Camera
+		? Camera->GetComponentRotation()
 		: GetActorRotation();
 	bHasSavedFreeRoamState = true;
 }
@@ -97,9 +96,9 @@ void AACD_PlayerCharacter::RestoreFreeRoamState()
 
 	SetActorLocation(SavedFreeRoamLocation, false, nullptr, ETeleportType::TeleportPhysics);
 
-	if (CameraSpringArm)
+	if (Camera)
 	{
-		CameraSpringArm->SetWorldRotation(SavedFreeRoamCameraRotation);
+		Camera->SetWorldRotation(SavedFreeRoamCameraRotation);
 	}
 
 	if (UCharacterMovementComponent* MovementComponent = GetCharacterMovement())
@@ -112,12 +111,12 @@ void AACD_PlayerCharacter::RestoreFreeRoamState()
 
 void AACD_PlayerCharacter::AddMoveInput(FVector2D ActionValue)
 {
-	if (!CameraSpringArm || ActionValue.IsNearlyZero())
+	if (!Camera || ActionValue.IsNearlyZero())
 	{
 		return;
 	}
 
-	const FRotator MoveRotation(0.0f, CameraSpringArm->GetComponentRotation().Yaw, 0.0f);
+	const FRotator MoveRotation(0.0f, Camera->GetComponentRotation().Yaw, 0.0f);
 	const FVector ForwardDirection = FRotationMatrix(MoveRotation).GetUnitAxis(EAxis::X);
 	const FVector RightDirection = FRotationMatrix(MoveRotation).GetUnitAxis(EAxis::Y);
 
@@ -127,15 +126,15 @@ void AACD_PlayerCharacter::AddMoveInput(FVector2D ActionValue)
 
 void AACD_PlayerCharacter::AddLookInput(FVector2D ActionValue)
 {
-	if (!CameraSpringArm)
+	if (!Camera)
 	{
 		return;
 	}
 
-	FRotator NewRotation = CameraSpringArm->GetComponentRotation();
+	FRotator NewRotation = Camera->GetComponentRotation();
 	NewRotation.Pitch = FMath::Clamp(NewRotation.Pitch + ActionValue.Y * LookSensitivity, MinPitch, MaxPitch);
 	NewRotation.Yaw += ActionValue.X * LookSensitivity;
 	NewRotation.Roll = 0.0;
 
-	CameraSpringArm->SetWorldRotation(NewRotation);
+	Camera->SetWorldRotation(NewRotation);
 }
