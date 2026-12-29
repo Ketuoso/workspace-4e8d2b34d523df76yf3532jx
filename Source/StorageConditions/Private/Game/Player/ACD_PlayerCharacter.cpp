@@ -71,42 +71,15 @@ void AACD_PlayerCharacter::MoveToTool(FVector TargetLocation, FRotator TargetRot
 	}
 }
 
-void AACD_PlayerCharacter::SaveFreeRoamState()
+void AACD_PlayerCharacter::ResumeFreeRoamAtCurrentPosition()
 {
-	SavedFreeRoamLocation = GetActorLocation();
-	SavedFreeRoamCameraRotation = Camera
-		? Camera->GetComponentRotation()
-		: GetActorRotation();
-	bHasSavedFreeRoamState = true;
-}
-
-void AACD_PlayerCharacter::RestoreFreeRoamState()
-{
-	if (!bHasSavedFreeRoamState)
-	{
-		return;
-	}
-
 	ApplyFirstPersonRotationSettings();
 
 	if (UCharacterMovementComponent* MovementComponent = GetCharacterMovement())
 	{
 		MovementComponent->StopMovementImmediately();
-	}
-
-	SetActorLocation(SavedFreeRoamLocation, false, nullptr, ETeleportType::TeleportPhysics);
-
-	if (Camera)
-	{
-		Camera->SetWorldRotation(SavedFreeRoamCameraRotation);
-	}
-
-	if (UCharacterMovementComponent* MovementComponent = GetCharacterMovement())
-	{
 		MovementComponent->SetMovementMode(MOVE_Walking);
 	}
-
-	bHasSavedFreeRoamState = false;
 }
 
 void AACD_PlayerCharacter::AddMoveInput(FVector2D ActionValue)

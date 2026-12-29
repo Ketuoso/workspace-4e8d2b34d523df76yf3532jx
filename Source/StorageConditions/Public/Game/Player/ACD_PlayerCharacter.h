@@ -18,10 +18,9 @@ public:
 	AACD_PlayerCharacter();
 
 	void MoveToTool(FVector TargetLocation, FRotator TargetRotation);
+	void ResumeFreeRoamAtCurrentPosition();
 	void AddMoveInput(FVector2D ActionValue);
 	void AddLookInput(FVector2D ActionValue);
-	void SaveFreeRoamState();
-	void RestoreFreeRoamState();
 
 protected:
 
@@ -46,8 +45,4 @@ protected:
 private:
 
 	void ApplyFirstPersonRotationSettings();
-
-	FVector SavedFreeRoamLocation = FVector::ZeroVector;
-	FRotator SavedFreeRoamCameraRotation = FRotator::ZeroRotator;
-	bool bHasSavedFreeRoamState = false;
 };

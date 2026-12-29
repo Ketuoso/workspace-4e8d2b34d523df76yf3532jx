@@ -35,7 +35,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shift")
 	void ConfirmCurrentItemSubmission();
 
-	// Используется кнопкой закрытия WBP_IncomingReport и клавишей E.
+	// Используется кнопкой закрытия WBP_IncomingReport и клавишей F.
 	UFUNCTION(BlueprintCallable, Category = "UI")
 	void CloseIncomingReport();
 
@@ -84,7 +84,7 @@ private:
 	void InitializeDependencies();
 	void Trace();
 	void ClearFocusedActor();
-	void RequestToolChange(AActor* NewTool);
+	void RequestToolChange(AActor* NewTool, bool bExitAtCurrentTool = false);
 
 	void MoveToTool();
 	void MoveItemToInspectionPoint();

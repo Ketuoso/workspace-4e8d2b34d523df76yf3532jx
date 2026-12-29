@@ -52,7 +52,7 @@ void AACD_PlayerController::ExitCurrentTool()
 	{
 		return;
 	}
-	RequestToolChange(Workbench);
+	RequestToolChange(Workbench, true);
 }
 
 void AACD_PlayerController::ConfirmCurrentItemSubmission()
@@ -243,7 +243,7 @@ void AACD_PlayerController::ClearFocusedActor()
 	}
 }
 
-void AACD_PlayerController::RequestToolChange(AActor* NewTool)
+void AACD_PlayerController::RequestToolChange(AActor* NewTool, bool bExitAtCurrentTool)
 {
 	if (!IsValid(NewTool) || !NewTool->Implements<UACD_Interactable>())
 	{
@@ -263,12 +263,6 @@ void AACD_PlayerController::RequestToolChange(AActor* NewTool)
 	{
 		return;
 	}
-	if (CurrentToolType == EACD_ToolType::Workbench
-		&& NewToolType != EACD_ToolType::Workbench
-		&& ControlledCharacter)
-	{
-		ControlledCharacter->SaveFreeRoamState();
-	}
 	bIsInspectingItem = false;
 	if (IsValid(CurrentTool))
 	{
@@ -280,9 +274,15 @@ void AACD_PlayerController::RequestToolChange(AActor* NewTool)
 	switch (CurrentToolType)
 	{
 	case EACD_ToolType::Workbench:
+		// F выходит возле текущего инструмента. Выбор Workbench через Q/E
+		// перемещает игрока к собственной точке рабочего стола.
+		if (!bInitialWorkbench && !bExitAtCurrentTool)
+		{
+			MoveToTool();
+		}
 		if (ControlledCharacter)
 		{
-			ControlledCharacter->RestoreFreeRoamState();
+			ControlledCharacter->ResumeFreeRoamAtCurrentPosition();
 		}
 		ReturnItemToCapsule();
 		SetCursorAndInputMode(false);
