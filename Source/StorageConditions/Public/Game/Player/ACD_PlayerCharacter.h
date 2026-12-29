@@ -21,8 +21,12 @@ public:
 	void MoveToTool(FVector TargetLocation, FRotator TargetRotation);
 	void AddMoveInput(FVector2D ActionValue);
 	void AddLookInput(FVector2D ActionValue);
+	void SaveFreeRoamState();
+	void RestoreFreeRoamState();
 
 protected:
+
+	virtual void BeginPlay() override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<USpringArmComponent> CameraSpringArm = nullptr;
@@ -38,4 +42,12 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Camera")
 	float MaxPitch = 80.0f;
+
+private:
+
+	void ApplyFirstPersonRotationSettings();
+
+	FVector SavedFreeRoamLocation = FVector::ZeroVector;
+	FRotator SavedFreeRoamCameraRotation = FRotator::ZeroRotator;
+	bool bHasSavedFreeRoamState = false;
 };

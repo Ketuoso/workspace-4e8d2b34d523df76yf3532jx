@@ -10,8 +10,27 @@ AACD_PlayerCharacter::AACD_PlayerCharacter()
 {
 	PrimaryActorTick.bCanEverTick = false;
 
-	// Камерой управляет только SpringArm. Автоматический поворот капсулы создаёт
-	// обратную связь с движением относительно камеры и может привести к вращению по кругу.
+	CameraSpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraSpringArm"));
+	CameraSpringArm->SetupAttachment(GetCapsuleComponent());
+	CameraSpringArm->TargetArmLength = 0.0f;
+	CameraSpringArm->bDoCollisionTest = false;
+
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(CameraSpringArm);
+
+	ApplyFirstPersonRotationSettings();
+}
+
+void AACD_PlayerCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// Blueprint Class Defaults могут переопределить значения конструктора.
+	ApplyFirstPersonRotationSettings();
+}
+
+void AACD_PlayerCharacter::ApplyFirstPersonRotationSettings()
+{
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationRoll = false;
@@ -22,24 +41,30 @@ AACD_PlayerCharacter::AACD_PlayerCharacter()
 		MovementComponent->bUseControllerDesiredRotation = false;
 	}
 
-	CameraSpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraSpringArm"));
-	CameraSpringArm->SetupAttachment(GetCapsuleComponent());
-	CameraSpringArm->TargetArmLength = 0.0f;
-	CameraSpringArm->bDoCollisionTest = false;
-	CameraSpringArm->bUsePawnControlRotation = false;
+	if (CameraSpringArm)
+	{
+		CameraSpringArm->bUsePawnControlRotation = false;
+	}
 
-	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
-	Camera->SetupAttachment(CameraSpringArm);
-	Camera->bUsePawnControlRotation = false;
+	if (Camera)
+	{
+		Camera->bUsePawnControlRotation = false;
+	}
 }
 
 void AACD_PlayerCharacter::MoveToTool(FVector TargetLocation, FRotator TargetRotation)
 {
+	ApplyFirstPersonRotationSettings();
+
 	if (UCharacterMovementComponent* MovementComponent = GetCharacterMovement())
 	{
 		MovementComponent->StopMovementImmediately();
+		MovementComponent->SetMovementMode(MOVE_None);
 	}
 
+	// InspectorPoint определяет только положение по XY и направление камеры.
+	// Высоту оставляем от текущего положения игрока, а не от точки инструмента.
+	TargetLocation.Z = GetActorLocation().Z;
 	SetActorLocation(TargetLocation, false, nullptr, ETeleportType::TeleportPhysics);
 
 	if (CameraSpringArm)
@@ -47,6 +72,44 @@ void AACD_PlayerCharacter::MoveToTool(FVector TargetLocation, FRotator TargetRot
 		// InspectorPoint хранит мировой поворот, поэтому относительный поворот здесь не подходит.
 		CameraSpringArm->SetWorldRotation(TargetRotation);
 	}
+}
+
+void AACD_PlayerCharacter::SaveFreeRoamState()
+{
+	SavedFreeRoamLocation = GetActorLocation();
+	SavedFreeRoamCameraRotation = CameraSpringArm
+		? CameraSpringArm->GetComponentRotation()
+		: GetActorRotation();
+	bHasSavedFreeRoamState = true;
+}
+
+void AACD_PlayerCharacter::RestoreFreeRoamState()
+{
+	if (!bHasSavedFreeRoamState)
+	{
+		return;
+	}
+
+	ApplyFirstPersonRotationSettings();
+
+	if (UCharacterMovementComponent* MovementComponent = GetCharacterMovement())
+	{
+		MovementComponent->StopMovementImmediately();
+	}
+
+	SetActorLocation(SavedFreeRoamLocation, false, nullptr, ETeleportType::TeleportPhysics);
+
+	if (CameraSpringArm)
+	{
+		CameraSpringArm->SetWorldRotation(SavedFreeRoamCameraRotation);
+	}
+
+	if (UCharacterMovementComponent* MovementComponent = GetCharacterMovement())
+	{
+		MovementComponent->SetMovementMode(MOVE_Walking);
+	}
+
+	bHasSavedFreeRoamState = false;
 }
 
 void AACD_PlayerCharacter::AddMoveInput(FVector2D ActionValue)

@@ -263,6 +263,12 @@ void AACD_PlayerController::RequestToolChange(AActor* NewTool)
 	{
 		return;
 	}
+	if (CurrentToolType == EACD_ToolType::Workbench
+		&& NewToolType != EACD_ToolType::Workbench
+		&& ControlledCharacter)
+	{
+		ControlledCharacter->SaveFreeRoamState();
+	}
 	bIsInspectingItem = false;
 	if (IsValid(CurrentTool))
 	{
@@ -274,6 +280,10 @@ void AACD_PlayerController::RequestToolChange(AActor* NewTool)
 	switch (CurrentToolType)
 	{
 	case EACD_ToolType::Workbench:
+		if (ControlledCharacter)
+		{
+			ControlledCharacter->RestoreFreeRoamState();
+		}
 		ReturnItemToCapsule();
 		SetCursorAndInputMode(false);
 		break;
