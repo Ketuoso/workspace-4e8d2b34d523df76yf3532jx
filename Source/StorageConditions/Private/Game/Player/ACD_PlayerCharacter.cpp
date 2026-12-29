@@ -29,6 +29,21 @@ void AACD_PlayerCharacter::MoveToTool(FVector TargetLocation, FRotator TargetRot
 	}
 }
 
+void AACD_PlayerCharacter::AddMoveInput(FVector2D ActionValue)
+{
+	if (!CameraSpringArm || ActionValue.IsNearlyZero())
+	{
+		return;
+	}
+
+	const FRotator MoveRotation(0.0f, CameraSpringArm->GetComponentRotation().Yaw, 0.0f);
+	const FVector ForwardDirection = FRotationMatrix(MoveRotation).GetUnitAxis(EAxis::X);
+	const FVector RightDirection = FRotationMatrix(MoveRotation).GetUnitAxis(EAxis::Y);
+
+	AddMovementInput(ForwardDirection, ActionValue.Y);
+	AddMovementInput(RightDirection, ActionValue.X);
+}
+
 void AACD_PlayerCharacter::AddLookInput(FVector2D ActionValue)
 {
 	if (!CameraSpringArm)
@@ -43,6 +58,3 @@ void AACD_PlayerCharacter::AddLookInput(FVector2D ActionValue)
 
 	CameraSpringArm->SetRelativeRotation(NewRotation);
 }
-
-
-

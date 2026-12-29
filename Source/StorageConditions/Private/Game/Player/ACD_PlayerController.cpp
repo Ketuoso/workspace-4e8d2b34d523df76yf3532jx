@@ -134,17 +134,21 @@ void AACD_PlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 	UEnhancedInputComponent* EnhancedComponent = CastChecked<UEnhancedInputComponent>(InputComponent);
+	if (MoveAction)
+	{
+		EnhancedComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AACD_PlayerController::HandleMove);
+	}
 	if (InteractAction)
 	{
 		EnhancedComponent->BindAction(InteractAction, ETriggerEvent::Completed, this, &AACD_PlayerController::Interact);
 	}
 	if (NextToolAction)
 	{
-		EnhancedComponent->BindAction(NextToolAction, ETriggerEvent::Completed, this, &AACD_PlayerController::SelectNextTool);
+		EnhancedComponent->BindAction(NextToolAction, ETriggerEvent::Started, this, &AACD_PlayerController::SelectNextTool);
 	}
 	if (PreviousToolAction)
 	{
-		EnhancedComponent->BindAction(PreviousToolAction, ETriggerEvent::Completed, this, &AACD_PlayerController::SelectPreviousTool);
+		EnhancedComponent->BindAction(PreviousToolAction, ETriggerEvent::Started, this, &AACD_PlayerController::SelectPreviousTool);
 	}
 	if (MouseMoveAction)
 	{
@@ -189,7 +193,6 @@ void AACD_PlayerController::Trace()
 	FVector WorldDirection;
 	int32 SizeX = 0;
 	int32 SizeY = 0;
-	constexpr float TraceDistance = 10000.0f;
 	GetViewportSize(SizeX, SizeY);
 	if (!DeprojectScreenPositionToWorld(SizeX * 0.5f, SizeY * 0.5f, WorldLocation, WorldDirection) || !GetWorld())
 	{
@@ -197,7 +200,7 @@ void AACD_PlayerController::Trace()
 		return;
 	}
 	const FVector StartLocation = WorldLocation;
-	const FVector EndLocation = StartLocation + WorldDirection * TraceDistance;
+	const FVector EndLocation = StartLocation + WorldDirection * InteractionDistance;
 	FCollisionQueryParams QueryParams;
 	QueryParams.AddIgnoredActor(GetPawn());
 	FHitResult HitResult;
@@ -271,7 +274,6 @@ void AACD_PlayerController::RequestToolChange(AActor* NewTool)
 	switch (CurrentToolType)
 	{
 	case EACD_ToolType::Workbench:
-		MoveToTool();
 		ReturnItemToCapsule();
 		SetCursorAndInputMode(false);
 		break;
@@ -414,6 +416,11 @@ bool AACD_PlayerController::CanSwitchTool() const
 	return CanUseTools() && !IsValid(ActiveIncomingReport);
 }
 
+bool AACD_PlayerController::CanMoveFreely() const
+{
+	return CurrentToolType == EACD_ToolType::Workbench && !IsValid(ActiveIncomingReport);
+}
+
 void AACD_PlayerController::Interact()
 {
 	if (IsValid(ActiveIncomingReport))
@@ -442,6 +449,15 @@ void AACD_PlayerController::Interact()
 	RequestToolChange(Workbench);
 }
 
+void AACD_PlayerController::HandleMove(const FInputActionValue& InputActionValue)
+{
+	if (!CanMoveFreely() || !ControlledCharacter)
+	{
+		return;
+	}
+	ControlledCharacter->AddMoveInput(InputActionValue.Get<FVector2D>());
+}
+
 void AACD_PlayerController::HandleMouseMove(const FInputActionValue& InputActionValue)
 {
 	if (IsValid(ActiveIncomingReport))
@@ -458,7 +474,7 @@ void AACD_PlayerController::HandleMouseMove(const FInputActionValue& InputAction
 		}
 		return;
 	}
-	if (CurrentToolType == EACD_ToolType::Workbench && ControlledCharacter)
+	if (CanMoveFreely() && ControlledCharacter)
 	{
 		ControlledCharacter->AddLookInput(ActionValue);
 	}

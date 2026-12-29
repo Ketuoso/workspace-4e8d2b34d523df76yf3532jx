@@ -50,6 +50,9 @@ protected:
 	virtual void Tick(float DeltaTime) override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> MoveAction = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> MouseMoveAction = nullptr;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
@@ -66,6 +69,9 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> InputMappingContext = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Interaction")
+	float InteractionDistance = 300.0f;
 
 private:
 
@@ -92,8 +98,10 @@ private:
 
 	bool CanUseTools() const;
 	bool CanSwitchTool() const;
+	bool CanMoveFreely() const;
 
 	void Interact();
+	void HandleMove(const FInputActionValue& InputActionValue);
 	void HandleMouseMove(const FInputActionValue& InputActionValue);
 	void SelectNextTool();
 	void SelectPreviousTool();

@@ -19,6 +19,7 @@ public:
 	AACD_PlayerCharacter();
 
 	void MoveToTool(FVector TargetLocation, FRotator TargetRotation);
+	void AddMoveInput(FVector2D ActionValue);
 	void AddLookInput(FVector2D ActionValue);
 
 protected:
