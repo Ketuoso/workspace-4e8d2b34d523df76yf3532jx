@@ -213,7 +213,7 @@ void UACD_ScreenWidget::BuildLayout()
 	UTextBlock* AddPropertyText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	AddPropertyText->SetText(NSLOCTEXT("ACD_Report", "AddProperty", "+ ДОБАВИТЬ СВОЙСТВО"));
 	AddPropertyButton->SetContent(AddPropertyText);
-	Editor->AddChild(AddPropertyButton)->SetPadding(FMargin(0.0f, 16.0f, 0.0f, 5.0f));
+	Editor->AddChildToVerticalBox(AddPropertyButton)->SetPadding(FMargin(0.0f, 16.0f, 0.0f, 5.0f));
 	PropertiesList = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("PropertiesList"));
 	Editor->AddChild(PropertiesList);
 
@@ -222,12 +222,12 @@ void UACD_ScreenWidget::BuildLayout()
 	UTextBlock* AddAnomalyText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	AddAnomalyText->SetText(NSLOCTEXT("ACD_Report", "AddAnomaly", "+ ДОБАВИТЬ АНОМАЛИЮ"));
 	AddAnomalyButton->SetContent(AddAnomalyText);
-	Editor->AddChild(AddAnomalyButton)->SetPadding(FMargin(0.0f, 16.0f, 0.0f, 5.0f));
+	Editor->AddChildToVerticalBox(AddAnomalyButton)->SetPadding(FMargin(0.0f, 16.0f, 0.0f, 5.0f));
 	AnomaliesList = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("AnomaliesList"));
 	Editor->AddChild(AnomaliesList);
 
 	UHorizontalBox* DestinationRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	Editor->AddChild(DestinationRow)->SetPadding(FMargin(0.0f, 18.0f, 0.0f, 8.0f));
+	Editor->AddChildToVerticalBox(DestinationRow)->SetPadding(FMargin(0.0f, 18.0f, 0.0f, 8.0f));
 	UButton* StorageButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
 	StorageButton->OnClicked.AddDynamic(this, &UACD_ScreenWidget::SelectStorage);
 	UTextBlock* StorageText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
@@ -257,12 +257,12 @@ void UACD_ScreenWidget::BuildLayout()
 
 	DestinationHint = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	DestinationHint->SetAutoWrapText(true);
-	Editor->AddChild(DestinationHint)->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 4.0f));
+	Editor->AddChildToVerticalBox(DestinationHint)->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 4.0f));
 	StatusText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	StatusText->SetAutoWrapText(true);
 	Editor->AddChild(StatusText);
 	UHorizontalBox* Actions = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	Editor->AddChild(Actions)->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 0.0f));
+	Editor->AddChildToVerticalBox(Actions)->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 0.0f));
 	UButton* CancelButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
 	CancelButton->OnClicked.AddDynamic(this, &UACD_ScreenWidget::CancelReport);
 	UTextBlock* CancelText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
@@ -501,8 +501,9 @@ void UACD_ScreenWidget::CancelReport() { SaveDraft(); if (PC) PC->ExitCurrentToo
 void UACD_ScreenWidget::HandleMassChanged(const FText& NewText)
 {
 	const FString Clean = NewText.ToString().Replace(TEXT(","), TEXT(".")).TrimStartAndEnd();
-	const float Value = FCString::Atof(*Clean);
-	Draft.bMassSpecified = !Clean.IsEmpty() && FMath::IsFinite(Value) && Value >= 0.0f;
+	const bool bIsNumeric = !Clean.IsEmpty() && Clean.IsNumeric();
+	const float Value = bIsNumeric ? FCString::Atof(*Clean) : 0.0f;
+	Draft.bMassSpecified = bIsNumeric && FMath::IsFinite(Value) && Value >= 0.0f;
 	Draft.ReportedMassGrams = Draft.bMassSpecified ? Value : 0.0f;
 	SaveDraft();
 }
