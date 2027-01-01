@@ -141,7 +141,7 @@ struct FACD_InspectorProfile : public FTableRowBase
 	GENERATED_BODY()
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Inspector")
-	FName InspectorID;
+	FName InspectorID = NAME_None;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inspector")
 	FText DisplayName;
