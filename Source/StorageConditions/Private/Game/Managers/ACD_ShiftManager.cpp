@@ -5,6 +5,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Game/Items/ACD_ItemBase.h"
 #include "Game/Items/ACD_ItemGenerator.h"
+#include "Game/Storage/ACD_StorageRack.h"
 #include "Game/Tools/ACD_PneumaticTube.h"
 
 AACD_ShiftManager::AACD_ShiftManager()
@@ -53,21 +54,18 @@ FTransform AACD_ShiftManager::GetItemSpawnTransform() const
 
 void AACD_ShiftManager::StartShift()
 {
-	if (CurrentShiftState != EACD_ShiftState::NotStarted || !CreateShiftItems())
-	{
-		return;
-	}
+	if (CurrentShiftState != EACD_ShiftState::NotStarted || !CreateShiftItems()) return;
 	CurrentItemIndex = 0;
+	bPreserveCurrentItem = false;
 	SetShiftState(EACD_ShiftState::ItemTransition);
 	BeginCurrentItemDelivery();
 }
 
 void AACD_ShiftManager::SubmitCurrentItem()
 {
-	if (CurrentShiftState != EACD_ShiftState::ItemProcessing || !IsValid(CurrentItem))
-	{
-		return;
-	}
+	// Старый путь через пневмотрубу оставлен для совместимости с прежними Blueprint-экранами.
+	if (CurrentShiftState != EACD_ShiftState::ItemProcessing || !IsValid(CurrentItem)) return;
+	bPreserveCurrentItem = false;
 	SetShiftState(EACD_ShiftState::ItemTransition);
 	if (DeliveryTube)
 	{
@@ -81,34 +79,41 @@ void AACD_ShiftManager::SubmitCurrentItem()
 	}
 }
 
+bool AACD_ShiftManager::SubmitCurrentItemToStorage(AACD_StorageRack* Rack, int32 SlotIndex)
+{
+	if (CurrentShiftState != EACD_ShiftState::ItemProcessing || !IsValid(CurrentItem) || !IsValid(Rack)) return false;
+	if (!Rack->PlaceItem(CurrentItem, SlotIndex)) return false;
+	bPreserveCurrentItem = true;
+	SetShiftState(EACD_ShiftState::ItemTransition);
+	AdvanceToNextItem();
+	return true;
+}
+
+bool AACD_ShiftManager::DestroyCurrentItem()
+{
+	if (CurrentShiftState != EACD_ShiftState::ItemProcessing || !IsValid(CurrentItem)) return false;
+	bPreserveCurrentItem = false;
+	SetShiftState(EACD_ShiftState::ItemTransition);
+	AdvanceToNextItem();
+	return true;
+}
+
 void AACD_ShiftManager::FinishShift()
 {
-	if (CurrentShiftState == EACD_ShiftState::ReadyToFinish)
-	{
-		SetShiftState(EACD_ShiftState::Finished);
-	}
+	if (CurrentShiftState == EACD_ShiftState::ReadyToFinish) SetShiftState(EACD_ShiftState::Finished);
 }
 
 void AACD_ShiftManager::RestartLevel()
 {
 	UWorld* World = GetWorld();
-	if (!World)
-	{
-		return;
-	}
+	if (!World) return;
 	const FString CurrentLevelName = UGameplayStatics::GetCurrentLevelName(World, true);
-	if (!CurrentLevelName.IsEmpty())
-	{
-		UGameplayStatics::OpenLevel(World, FName(*CurrentLevelName));
-	}
+	if (!CurrentLevelName.IsEmpty()) UGameplayStatics::OpenLevel(World, FName(*CurrentLevelName));
 }
 
 void AACD_ShiftManager::SetShiftState(EACD_ShiftState NewState)
 {
-	if (CurrentShiftState == NewState)
-	{
-		return;
-	}
+	if (CurrentShiftState == NewState) return;
 	CurrentShiftState = NewState;
 	OnShiftStateChanged.Broadcast(NewState);
 }
@@ -122,27 +127,15 @@ bool AACD_ShiftManager::CreateShiftItems()
 		return false;
 	}
 	const TArray<FName> RowNames = AnomalyData->GetRowNames();
-	if (RowNames.IsEmpty())
-	{
-		return false;
-	}
+	if (RowNames.IsEmpty()) return false;
 	for (int32 Index = 0; Index < MaxItemsPerShift; ++Index)
 	{
 		const FName RowName = RowNames[FMath::RandRange(0, RowNames.Num() - 1)];
 		const FACD_AnomalyData* Row = AnomalyData->FindRow<FACD_AnomalyData>(RowName, TEXT("AACD_ShiftManager::CreateShiftItems"));
-		if (!Row)
-		{
-			continue;
-		}
+		if (!Row) continue;
 		FACD_AnomalyData NewItemData;
-		if (!UACD_ItemGenerator::GenerateItemData(*Row, AnomalyDefinitions, PropertyDefinitions, NewItemData))
-		{
-			continue;
-		}
-		if (NewItemData.ItemID.IsNone())
-		{
-			NewItemData.ItemID = RowName;
-		}
+		if (!UACD_ItemGenerator::GenerateItemData(*Row, AnomalyDefinitions, PropertyDefinitions, NewItemData)) continue;
+		if (NewItemData.ItemID.IsNone()) NewItemData.ItemID = RowName;
 		ShiftItems.Add(MoveTemp(NewItemData));
 	}
 	return !ShiftItems.IsEmpty();
@@ -151,24 +144,15 @@ bool AACD_ShiftManager::CreateShiftItems()
 bool AACD_ShiftManager::SpawnCurrentItem()
 {
 	UWorld* World = GetWorld();
-	if (!World || !ItemClass || !ShiftItems.IsValidIndex(CurrentItemIndex))
-	{
-		return false;
-	}
+	if (!World || !ItemClass || !ShiftItems.IsValidIndex(CurrentItemIndex)) return false;
 	const FTransform SpawnTransform = IsValid(DeliveryTube) ? DeliveryTube->GetItemSpawnTransform() : FTransform(SpawnRotation, SpawnPoint);
 	CurrentItem = World->SpawnActorDeferred<AACD_ItemBase>(ItemClass, SpawnTransform);
-	if (!CurrentItem)
-	{
-		return false;
-	}
+	if (!CurrentItem) return false;
 	CurrentItem->SetItemData(ShiftItems[CurrentItemIndex]);
 	AssignRandomInspectorProfile();
 	BuildIncomingReportData();
 	UGameplayStatics::FinishSpawningActor(CurrentItem, SpawnTransform);
-	if (DeliveryTube)
-	{
-		CurrentItem->SetActorHiddenInGame(true);
-	}
+	if (DeliveryTube) CurrentItem->SetActorHiddenInGame(true);
 	OnCurrentItemChanged.Broadcast(CurrentItem);
 	return true;
 }
@@ -180,23 +164,15 @@ void AACD_ShiftManager::BeginCurrentItemDelivery()
 		SetShiftState(CurrentItemIndex == 0 ? EACD_ShiftState::NotStarted : EACD_ShiftState::ReadyToFinish);
 		return;
 	}
-	if (DeliveryTube)
-	{
-		DeliveryTube->PlayArrival(CurrentItem);
-	}
-	else
-	{
-		SetShiftState(EACD_ShiftState::ItemProcessing);
-	}
+	if (DeliveryTube) DeliveryTube->PlayArrival(CurrentItem);
+	else SetShiftState(EACD_ShiftState::ItemProcessing);
 }
 
 void AACD_ShiftManager::AdvanceToNextItem()
 {
-	if (IsValid(CurrentItem))
-	{
-		CurrentItem->Destroy();
-	}
+	if (IsValid(CurrentItem) && !bPreserveCurrentItem) CurrentItem->Destroy();
 	CurrentItem = nullptr;
+	bPreserveCurrentItem = false;
 	OnCurrentItemChanged.Broadcast(nullptr);
 	if (!ShiftItems.IsValidIndex(CurrentItemIndex + 1))
 	{
@@ -209,21 +185,12 @@ void AACD_ShiftManager::AdvanceToNextItem()
 
 bool AACD_ShiftManager::AssignRandomInspectorProfile()
 {
-	if (!CurrentItem || !InspectorData)
-	{
-		return false;
-	}
+	if (!CurrentItem || !InspectorData) return false;
 	const TArray<FName> RowNames = InspectorData->GetRowNames();
-	if (RowNames.IsEmpty())
-	{
-		return false;
-	}
+	if (RowNames.IsEmpty()) return false;
 	const FName RowName = RowNames[FMath::RandRange(0, RowNames.Num() - 1)];
 	const FACD_InspectorProfile* Profile = InspectorData->FindRow<FACD_InspectorProfile>(RowName, TEXT("AACD_ShiftManager::AssignRandomInspectorProfile"));
-	if (!Profile)
-	{
-		return false;
-	}
+	if (!Profile) return false;
 	FACD_InspectorProfile SelectedProfile = *Profile;
 	SelectedProfile.InspectorID = RowName;
 	CurrentItem->SetInspectorProfile(SelectedProfile);
@@ -232,38 +199,21 @@ bool AACD_ShiftManager::AssignRandomInspectorProfile()
 
 void AACD_ShiftManager::BuildIncomingReportData()
 {
-	if (!CurrentItem)
-	{
-		return;
-	}
+	if (!CurrentItem) return;
 	const FACD_AnomalyData ItemData = CurrentItem->GetItemData();
 	const FACD_InspectorProfile InspectorProfile = CurrentItem->GetInspectorProfile();
 	FACD_IncomingReportData ReportData;
-
-	UACD_InspectorObservationGenerator::GenerateReportContent(
-		ItemData,
-		InspectorObservationSettings,
-		AnomalyDefinitions,
-		PropertyDefinitions,
-		DocumentTextSets,
-		ReportData);
+	UACD_InspectorObservationGenerator::GenerateReportContent(ItemData, InspectorObservationSettings, AnomalyDefinitions, PropertyDefinitions, DocumentTextSets, ReportData);
 
 	const auto TagsToString = [](const FGameplayTagContainer& TagContainer)
 	{
 		TArray<FGameplayTag> TagArray;
 		TagContainer.GetGameplayTagArray(TagArray);
 		TArray<FString> TagNames;
-		for (const FGameplayTag& Tag : TagArray)
-		{
-			TagNames.Add(Tag.ToString());
-		}
+		for (const FGameplayTag& Tag : TagArray) TagNames.Add(Tag.ToString());
 		return TagNames.IsEmpty() ? FString(TEXT("None")) : FString::Join(TagNames, TEXT(", "));
 	};
-	UE_LOG(LogTemp, Warning, TEXT("ACTUAL ITEM | %s | Anomalies: %s | Properties: %s | Mass: %.0f g"),
-		*ItemData.DisplayName.ToString(),
-		*TagsToString(ItemData.AnomalyTags),
-		*TagsToString(ItemData.PropertyTags),
-		ItemData.ActualMassGrams);
+	UE_LOG(LogTemp, Warning, TEXT("ACTUAL ITEM | %s | Anomalies: %s | Properties: %s | Mass: %.0f g"), *ItemData.DisplayName.ToString(), *TagsToString(ItemData.AnomalyTags), *TagsToString(ItemData.PropertyTags), ItemData.ActualMassGrams);
 
 	ReportData.InspectorID = InspectorProfile.InspectorID;
 	ReportData.InspectorDisplayName = InspectorProfile.DisplayName;
@@ -287,16 +237,10 @@ void AACD_ShiftManager::BuildIncomingReportData()
 
 void AACD_ShiftManager::HandleArrivalCompleted()
 {
-	if (CurrentShiftState == EACD_ShiftState::ItemTransition && IsValid(CurrentItem))
-	{
-		SetShiftState(EACD_ShiftState::ItemProcessing);
-	}
+	if (CurrentShiftState == EACD_ShiftState::ItemTransition && IsValid(CurrentItem)) SetShiftState(EACD_ShiftState::ItemProcessing);
 }
 
 void AACD_ShiftManager::HandleDepartureCompleted()
 {
-	if (CurrentShiftState == EACD_ShiftState::ItemTransition)
-	{
-		AdvanceToNextItem();
-	}
+	if (CurrentShiftState == EACD_ShiftState::ItemTransition) AdvanceToNextItem();
 }

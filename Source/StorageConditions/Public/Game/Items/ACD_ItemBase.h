@@ -39,9 +39,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Incoming Report")
 	FACD_IncomingReportData GetIncomingReportData() const { return IncomingReportData; }
 
-	void RotateItem(FVector2D ActionValue);
+	UFUNCTION(BlueprintCallable, Category = "Player Report")
+	void SetPlayerReportData(const FACD_PlayerReportData& NewReportData) { PlayerReportData = NewReportData; }
 
-	// Bounds только исходной модели.
+	UFUNCTION(BlueprintPure, Category = "Player Report")
+	FACD_PlayerReportData GetPlayerReportData() const { return PlayerReportData; }
+
+	void RotateItem(FVector2D ActionValue);
 	FBox GetItemMeshBounds() const;
 
 	virtual void MoveItemToLocation_Implementation(FVector TargetLocation, FRotator TargetRotation) override;
@@ -50,37 +54,20 @@ protected:
 
 	virtual void BeginPlay() override;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
-	TObjectPtr<USceneComponent> SceneRoot = nullptr;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components") TObjectPtr<USceneComponent> SceneRoot = nullptr;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components") TObjectPtr<UStaticMeshComponent> ItemMesh = nullptr;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item") FACD_AnomalyData ItemData;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item") FACD_InspectorProfile InspectorProfile;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Incoming Report") FACD_IncomingReportData IncomingReportData;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player Report") FACD_PlayerReportData PlayerReportData;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
-	TObjectPtr<UStaticMeshComponent> ItemMesh = nullptr;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item")
-	FACD_AnomalyData ItemData;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item")
-	FACD_InspectorProfile InspectorProfile;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Incoming Report")
-	FACD_IncomingReportData IncomingReportData;
-
-	UPROPERTY(EditAnywhere, Category = "Inspection")
-	float RotationSensitivity = 2.0f;
-
-	// Один overlay-материал для всех визуальных свойств. Основные материалы модели не заменяются.
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item|Visual Properties")
-	TObjectPtr<UMaterialInterface> VisualPropertiesMaterial = nullptr;
-
-	// Связь фактического GameplayTag со скалярным параметром master-материала.
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item|Visual Properties")
-	TMap<FGameplayTag, FName> VisualPropertyParameters;
+	UPROPERTY(EditAnywhere, Category = "Inspection") float RotationSensitivity = 2.0f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item|Visual Properties") TObjectPtr<UMaterialInterface> VisualPropertiesMaterial = nullptr;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item|Visual Properties") TMap<FGameplayTag, FName> VisualPropertyParameters;
 
 private:
 
-	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInstanceDynamic> VisualPropertiesMID = nullptr;
-
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> VisualPropertiesMID = nullptr;
 	void InitializeVisualPropertyParameters();
 	void RebuildVisualProperties();
 	void ClearVisualProperties();
