@@ -11,6 +11,7 @@
 #include "Game/Managers/ACD_ToolManager.h"
 #include "Game/Player/ACD_PlayerCharacter.h"
 #include "Game/Tools/ACD_ToolBase.h"
+#include "Game/Tools/ACD_LampTool.h"
 #include "Game/Tools/ACD_ScalesTool.h"
 #include "Game/UI/ACD_PlayerHUD.h"
 
@@ -326,6 +327,11 @@ void AACD_PlayerController::MoveItemToInspectionPoint()
 	{
 		return;
 	}
+	if (AACD_LampTool* Lamp = Cast<AACD_LampTool>(CurrentTool))
+	{
+		Lamp->PlaceItemForInspection(Item);
+		return;
+	}
 	if (AACD_ScalesTool* Scales = Cast<AACD_ScalesTool>(CurrentTool))
 	{
 		Scales->PlaceItemOnPlatform(Item);
@@ -378,7 +384,14 @@ void AACD_PlayerController::UpdateCurrentToolPrompt()
 	{
 		return;
 	}
-	InteractionPrompt = NSLOCTEXT("ACD_Interaction", "ExitTool", "Вернуться к рабочему столу");
+	if (CurrentToolType == EACD_ToolType::Lamp)
+	{
+		InteractionPrompt = NSLOCTEXT("ACD_Interaction", "LampInspectionControls", "Удерживайте ЛКМ и двигайте мышь — вращение | F — выйти");
+	}
+	else
+	{
+		InteractionPrompt = NSLOCTEXT("ACD_Interaction", "ExitTool", "Вернуться к рабочему столу");
+	}
 	if (AACD_PlayerHUD* PlayerHUD = GetPlayerHUD())
 	{
 		PlayerHUD->SetInteractionText(InteractionPrompt);
