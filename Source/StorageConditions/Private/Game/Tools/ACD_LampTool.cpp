@@ -45,20 +45,11 @@ void AACD_LampTool::Activated_Implementation(AACD_PlayerController* Interactor)
 {
 	Super::Activated_Implementation(Interactor);
 	SetLightsVisible(true);
-	if (IsValid(InspectedItem))
-	{
-		InspectedItem->SetVisualPropertiesVisible(true);
-	}
 }
 
 void AACD_LampTool::Deactivated_Implementation(AACD_PlayerController* Interactor)
 {
 	SetLightsVisible(false);
-	if (IsValid(InspectedItem))
-	{
-		InspectedItem->SetVisualPropertiesVisible(false);
-	}
-	InspectedItem = nullptr;
 	Super::Deactivated_Implementation(Interactor);
 }
 
@@ -68,13 +59,6 @@ void AACD_LampTool::PlaceItemForInspection(AACD_ItemBase* Item)
 	{
 		return;
 	}
-
-	if (IsValid(InspectedItem) && InspectedItem != Item)
-	{
-		InspectedItem->SetVisualPropertiesVisible(false);
-	}
-	InspectedItem = Item;
-	InspectedItem->SetVisualPropertiesVisible(false);
 
 	const FRotator TargetRotation = InspectionPoint->GetComponentRotation();
 	Item->SetActorRotation(TargetRotation, ETeleportType::TeleportPhysics);

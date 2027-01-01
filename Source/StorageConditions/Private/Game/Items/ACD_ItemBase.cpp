@@ -92,19 +92,6 @@ void AACD_ItemBase::RotateItem(FVector2D ActionValue)
 	SetActorLocationAndRotation(NewActorLocation, NewActorRotation, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
-void AACD_ItemBase::SetVisualPropertiesVisible(bool bVisible)
-{
-	bVisualPropertiesVisible = bVisible;
-	for (UStaticMeshComponent* PropertyComponent : VisualPropertyComponents)
-	{
-		if (IsValid(PropertyComponent))
-		{
-			PropertyComponent->SetVisibility(bVisible);
-			PropertyComponent->SetHiddenInGame(!bVisible);
-		}
-	}
-}
-
 FBox AACD_ItemBase::GetItemMeshBounds() const
 {
 	if (!ItemMesh || !ItemMesh->GetStaticMesh())
@@ -171,7 +158,6 @@ void AACD_ItemBase::RebuildVisualProperties()
 		const FACD_VisualPropertyStyle* ConfiguredStyle = VisualPropertyStyles.Find(PropertyTag);
 		CreateVisualPatchesForProperty(PropertyTag, ConfiguredStyle ? *ConfiguredStyle : DefaultStyle);
 	}
-	SetVisualPropertiesVisible(false);
 }
 
 void AACD_ItemBase::ClearVisualProperties()
@@ -289,8 +275,9 @@ void AACD_ItemBase::CreateVisualPatchesForProperty(const FGameplayTag& PropertyT
 			Patch->SetMaterial(0, PatchMaterial);
 		}
 
-		Patch->SetVisibility(bVisualPropertiesVisible);
-		Patch->SetHiddenInGame(!bVisualPropertiesVisible);
+		// Визуальные свойства являются частью предмета и видны всегда, независимо от активного инструмента.
+		Patch->SetVisibility(true);
+		Patch->SetHiddenInGame(false);
 		VisualPropertyComponents.Add(Patch);
 	}
 }

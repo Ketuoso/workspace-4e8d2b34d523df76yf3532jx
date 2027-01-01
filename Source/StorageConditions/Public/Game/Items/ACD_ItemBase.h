@@ -62,11 +62,7 @@ public:
 
 	void RotateItem(FVector2D ActionValue);
 
-	// Признаки видимы только при активной лампе. Сами фактические теги при этом не раскрываются в UI.
-	UFUNCTION(BlueprintCallable, Category = "Inspection")
-	void SetVisualPropertiesVisible(bool bVisible);
-
-	// Bounds только исходной модели, без временных меток визуальных свойств.
+	// Bounds только исходной модели, без визуальных признаков свойств.
 	FBox GetItemMeshBounds() const;
 
 	virtual void MoveItemToLocation_Implementation(FVector TargetLocation, FRotator TargetRotation) override;
@@ -106,8 +102,6 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> VisualPropertyComponents;
-
-	bool bVisualPropertiesVisible = false;
 
 	void InitializeDefaultVisualPropertyStyles();
 	void RebuildVisualProperties();

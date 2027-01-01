@@ -36,9 +36,6 @@ protected:
 
 private:
 
-	UPROPERTY(Transient)
-	TObjectPtr<AACD_ItemBase> InspectedItem = nullptr;
-
 	void UpdateLightAim();
 	void SetLightsVisible(bool bVisible);
 };
