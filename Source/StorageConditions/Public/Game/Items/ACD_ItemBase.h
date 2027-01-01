@@ -8,30 +8,9 @@
 #include "Game/Data/ACD_GameData.h"
 #include "ACD_ItemBase.generated.h"
 
+class UMaterialInstanceDynamic;
 class UMaterialInterface;
-class UStaticMesh;
 class UStaticMeshComponent;
-
-// Настройки временного процедурного отображения визуального свойства.
-// Позже их можно заменить авторскими материалами и декалями.
-USTRUCT(BlueprintType)
-struct FACD_VisualPropertyStyle
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual Property")
-	FLinearColor Color = FLinearColor::White;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual Property", meta = (ClampMin = "1", ClampMax = "32"))
-	int32 PatchCount = 5;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual Property", meta = (ClampMin = "0.1"))
-	float SizeMultiplier = 1.0f;
-
-	// Отношение ширины пятна к длине. Маленькие значения дают полосы для царапин и трещин.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual Property", meta = (ClampMin = "0.02", ClampMax = "1.0"))
-	float AspectRatio = 1.0f;
-};
 
 UCLASS()
 class STORAGECONDITIONS_API AACD_ItemBase : public AActor, public IACD_Interactable
@@ -62,7 +41,7 @@ public:
 
 	void RotateItem(FVector2D ActionValue);
 
-	// Bounds только исходной модели, без визуальных признаков свойств.
+	// Bounds только исходной модели.
 	FBox GetItemMeshBounds() const;
 
 	virtual void MoveItemToLocation_Implementation(FVector TargetLocation, FRotator TargetRotation) override;
@@ -89,22 +68,20 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Inspection")
 	float RotationSensitivity = 2.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inspection|Visual Properties")
-	TMap<FGameplayTag, FACD_VisualPropertyStyle> VisualPropertyStyles;
+	// Один overlay-материал для всех визуальных свойств. Основные материалы модели не заменяются.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item|Visual Properties")
+	TObjectPtr<UMaterialInterface> VisualPropertiesMaterial = nullptr;
+
+	// Связь фактического GameplayTag со скалярным параметром master-материала.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item|Visual Properties")
+	TMap<FGameplayTag, FName> VisualPropertyParameters;
 
 private:
 
 	UPROPERTY(Transient)
-	TObjectPtr<UStaticMesh> VisualPatchMesh = nullptr;
+	TObjectPtr<UMaterialInstanceDynamic> VisualPropertiesMID = nullptr;
 
-	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInterface> VisualPatchMaterial = nullptr;
-
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UStaticMeshComponent>> VisualPropertyComponents;
-
-	void InitializeDefaultVisualPropertyStyles();
+	void InitializeVisualPropertyParameters();
 	void RebuildVisualProperties();
 	void ClearVisualProperties();
-	void CreateVisualPatchesForProperty(const FGameplayTag& PropertyTag, const FACD_VisualPropertyStyle& Style);
 };
