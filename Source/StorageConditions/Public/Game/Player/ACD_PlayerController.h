@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include "CoreMinimal.h"
@@ -12,94 +11,65 @@ class AACD_PlayerHUD;
 class AACD_ShiftManager;
 class AACD_ToolManager;
 class AACD_PlayerCharacter;
+class AACD_ItemBase;
+class AACD_StorageRack;
 struct FInputActionValue;
 class AACD_IncomingReport;
 
-/**
- * 
- */
 UCLASS()
 class STORAGECONDITIONS_API AACD_PlayerController : public APlayerController
 {
 	GENERATED_BODY()
 	
 public:
-
 	AACD_PlayerController();
 
-	// Кнопка «Отмена» в WBP_ScreenWidget или любой другой выход из инструмента.
-	UFUNCTION(BlueprintCallable, Category = "Tools")
-	void ExitCurrentTool();
+	UFUNCTION(BlueprintCallable, Category = "Tools") void ExitCurrentTool();
+	UFUNCTION(BlueprintCallable, Category = "Shift") void ConfirmCurrentItemSubmission();
+	UFUNCTION(BlueprintCallable, Category = "UI") void CloseIncomingReport();
 
-	// Кнопка «Подтвердить отправку» в WBP_ScreenWidget.
-	UFUNCTION(BlueprintCallable, Category = "Shift")
-	void ConfirmCurrentItemSubmission();
-
-	// Используется кнопкой закрытия WBP_IncomingReport и клавишей F.
-	UFUNCTION(BlueprintCallable, Category = "UI")
-	void CloseIncomingReport();
+	AACD_ShiftManager* GetShiftManager() const { return ShiftManager; }
+	AACD_ItemBase* GetCurrentItem() const;
+	void GetStorageRacks(TArray<TObjectPtr<AACD_StorageRack>>& OutRacks) const;
+	bool SubmitCurrentItemToStorage(AACD_StorageRack* Rack, int32 SlotIndex);
+	bool DestroyCurrentItem();
 
 	void NotifyIncomingReportOpened(AACD_IncomingReport* Report);
 	void NotifyIncomingReportClosed(AACD_IncomingReport* Report);
 
 protected:
-
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupInputComponent() override;
 	virtual void Tick(float DeltaTime) override;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
-	TObjectPtr<UInputAction> MoveAction = nullptr;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
-	TObjectPtr<UInputAction> MouseMoveAction = nullptr;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
-	TObjectPtr<UInputAction> InteractAction = nullptr;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
-	TObjectPtr<UInputAction> NextToolAction = nullptr;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
-	TObjectPtr<UInputAction> PreviousToolAction = nullptr;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
-	TObjectPtr<UInputAction> InspectItemAction = nullptr;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
-	TObjectPtr<UInputMappingContext> InputMappingContext = nullptr;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Interaction")
-	float InteractionDistance = 300.0f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input") TObjectPtr<UInputAction> MoveAction = nullptr;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input") TObjectPtr<UInputAction> MouseMoveAction = nullptr;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input") TObjectPtr<UInputAction> InteractAction = nullptr;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input") TObjectPtr<UInputAction> NextToolAction = nullptr;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input") TObjectPtr<UInputAction> PreviousToolAction = nullptr;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input") TObjectPtr<UInputAction> InspectItemAction = nullptr;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input") TObjectPtr<UInputMappingContext> InputMappingContext = nullptr;
+	UPROPERTY(EditDefaultsOnly, Category = "Interaction") float InteractionDistance = 300.0f;
 
 private:
-
-	UPROPERTY(BlueprintReadOnly, Category = "Interaction", meta = (AllowPrivateAccess = "true"))
-	FText InteractionPrompt;
-
-	UPROPERTY(BlueprintReadOnly, Category = "Tools", meta = (AllowPrivateAccess = "true"))
-	EACD_ToolType CurrentToolType = EACD_ToolType::None;
-
+	UPROPERTY(BlueprintReadOnly, Category = "Interaction", meta = (AllowPrivateAccess = "true")) FText InteractionPrompt;
+	UPROPERTY(BlueprintReadOnly, Category = "Tools", meta = (AllowPrivateAccess = "true")) EACD_ToolType CurrentToolType = EACD_ToolType::None;
 	void InitializeDependencies();
 	void Trace();
 	void ClearFocusedActor();
 	void RequestToolChange(AActor* NewTool, bool bExitAtCurrentTool = false);
-
 	void MoveToTool();
 	void MoveItemToInspectionPoint();
 	void ReturnItemToCapsule();
 	void SetCursorAndInputMode(bool bShowCursor);
-
 	AACD_PlayerHUD* GetPlayerHUD() const;
 	void UpdateCurrentToolPrompt();
 	void UpdateHUDToolNavigation();
 	FText GetToolName(const AActor* Tool) const;
-
 	bool CanUseTools() const;
 	bool CanSwitchTool() const;
 	bool CanMoveFreely() const;
-
 	void Interact();
 	void HandleMove(const FInputActionValue& InputActionValue);
 	void HandleMouseMove(const FInputActionValue& InputActionValue);
@@ -107,31 +77,15 @@ private:
 	void SelectPreviousTool();
 	void StartItemInspection();
 	void StopItemInspection();
+	UFUNCTION() void HandleShiftStateChanged(EACD_ShiftState NewState);
 
-	UFUNCTION()
-	void HandleShiftStateChanged(EACD_ShiftState NewState);
-
-	UPROPERTY(Transient)
-	TObjectPtr<AActor> FocusedActor = nullptr;
-
-	UPROPERTY(Transient)
-	TObjectPtr<AActor> CurrentTool = nullptr;
-
-	UPROPERTY(Transient)
-	TObjectPtr<AActor> Workbench = nullptr;
-
-	UPROPERTY(Transient)
-	TObjectPtr<AACD_ShiftManager> ShiftManager = nullptr;
-
-	UPROPERTY(Transient)
-	TObjectPtr<AACD_ToolManager> ToolManager = nullptr;
-
-	UPROPERTY(Transient)
-	TObjectPtr<AACD_PlayerCharacter> ControlledCharacter = nullptr;
-
-	UPROPERTY(Transient)
-	TObjectPtr<AACD_IncomingReport> ActiveIncomingReport = nullptr;
-
+	UPROPERTY(Transient) TObjectPtr<AActor> FocusedActor = nullptr;
+	UPROPERTY(Transient) TObjectPtr<AActor> CurrentTool = nullptr;
+	UPROPERTY(Transient) TObjectPtr<AActor> Workbench = nullptr;
+	UPROPERTY(Transient) TObjectPtr<AACD_ShiftManager> ShiftManager = nullptr;
+	UPROPERTY(Transient) TObjectPtr<AACD_ToolManager> ToolManager = nullptr;
+	UPROPERTY(Transient) TObjectPtr<AACD_PlayerCharacter> ControlledCharacter = nullptr;
+	UPROPERTY(Transient) TObjectPtr<AACD_IncomingReport> ActiveIncomingReport = nullptr;
 	int32 CurrentToolIndex = INDEX_NONE;
 	bool bIsInspectingItem = false;
 };

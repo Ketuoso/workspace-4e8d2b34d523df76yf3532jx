@@ -15,7 +15,18 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
 #include "Game/UI/ACD_TagButton.h"
+#include "Styling/CoreStyle.h"
 #include "Styling/SlateBrush.h"
+
+namespace
+{
+	FSlateFontInfo PickerFont(int32 Size)
+	{
+		FSlateFontInfo Font = FCoreStyle::GetDefaultFont();
+		Font.Size = Size;
+		return Font;
+	}
+}
 
 void UACD_ItemEntryPickerWidget::Configure(const FText& InTitle, const TArray<FACD_PickerEntry>& InEntries)
 {
@@ -31,13 +42,9 @@ void UACD_ItemEntryPickerWidget::NativeConstruct()
 
 void UACD_ItemEntryPickerWidget::BuildContent()
 {
-	if (!WidgetTree)
-	{
-		WidgetTree = NewObject<UWidgetTree>(this, TEXT("WidgetTree"));
-	}
+	if (!WidgetTree) WidgetTree = NewObject<UWidgetTree>(this, TEXT("WidgetTree"));
 	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("PickerRoot"));
 	WidgetTree->RootWidget = Root;
-
 	UBorder* Backdrop = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Backdrop"));
 	Backdrop->SetBrushColor(FLinearColor(0.008f, 0.015f, 0.013f, 0.94f));
 	UCanvasPanelSlot* BackdropSlot = Root->AddChildToCanvas(Backdrop);
@@ -51,7 +58,6 @@ void UACD_ItemEntryPickerWidget::BuildContent()
 	WindowSlot->SetAnchors(FAnchors(0.5f, 0.5f));
 	WindowSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 	WindowSlot->SetAutoSize(true);
-
 	UBorder* Window = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Window"));
 	Window->SetBrushColor(FLinearColor(0.025f, 0.055f, 0.048f, 1.0f));
 	Window->SetPadding(FMargin(18.0f));
@@ -64,11 +70,10 @@ void UACD_ItemEntryPickerWidget::BuildContent()
 	UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Title"));
 	Title->SetText(PickerTitle);
 	Title->SetColorAndOpacity(FSlateColor(FLinearColor(0.88f, 0.70f, 0.30f)));
-	Title->SetFont(FSlateFontInfo(FontObject, 20));
+	Title->SetFont(PickerFont(20));
 	UHorizontalBoxSlot* TitleSlot = Header->AddChildToHorizontalBox(Title);
 	TitleSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	TitleSlot->SetPadding(FMargin(0.0f, 0.0f, 12.0f, 14.0f));
-
 	UButton* CloseButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("CloseButton"));
 	CloseButton->OnClicked.AddDynamic(this, &UACD_ItemEntryPickerWidget::ClosePicker);
 	UTextBlock* CloseText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("CloseText"));
@@ -98,7 +103,6 @@ void UACD_ItemEntryPickerWidget::BuildContent()
 			OnTagChosen.Broadcast(ChosenTag);
 			RemoveFromParent();
 		});
-
 		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 		EntryButton->SetContent(Row);
 		if (Entry.PreviewImage)
@@ -112,14 +116,12 @@ void UACD_ItemEntryPickerWidget::BuildContent()
 			Brush.ImageSize = FVector2D(88.0f, 88.0f);
 			Preview->SetBrush(Brush);
 			ImageSize->SetContent(Preview);
-			UHorizontalBoxSlot* ImageSlot = Row->AddChildToHorizontalBox(ImageSize);
-			ImageSlot->SetPadding(FMargin(0.0f, 0.0f, 14.0f, 0.0f));
+			Row->AddChildToHorizontalBox(ImageSize)->SetPadding(FMargin(0.0f, 0.0f, 14.0f, 0.0f));
 		}
-
 		UVerticalBox* TextColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		UTextBlock* Name = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		Name->SetText(Entry.DisplayName);
-		Name->SetFont(FSlateFontInfo(FontObject, 15));
+		Name->SetFont(PickerFont(15));
 		Name->SetColorAndOpacity(FSlateColor(FLinearColor(0.88f, 0.70f, 0.30f)));
 		TextColumn->AddChild(Name);
 		UTextBlock* Description = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
@@ -128,7 +130,6 @@ void UACD_ItemEntryPickerWidget::BuildContent()
 		Description->SetColorAndOpacity(FSlateColor(FLinearColor(0.82f, 0.87f, 0.82f)));
 		TextColumn->AddChild(Description);
 		Row->AddChildToHorizontalBox(TextColumn)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-
 		List->AddChild(EntryButton);
 	}
 }
