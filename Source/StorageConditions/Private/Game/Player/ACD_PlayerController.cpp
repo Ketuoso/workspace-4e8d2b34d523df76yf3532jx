@@ -17,6 +17,7 @@
 #include "Game/Tools/ACD_ScalesTool.h"
 #include "Game/UI/ACD_PlayerHUD.h"
 #include "Game/UI/ACD_ScreenWidget.h"
+#include "Game/UI/ACD_ShiftSummaryWidget.h"
 
 AACD_PlayerController::AACD_PlayerController() { PrimaryActorTick.bCanEverTick = true; }
 
@@ -91,6 +92,30 @@ bool AACD_PlayerController::DestroyCurrentItem()
 	return ShiftManager->DestroyCurrentItem();
 }
 
+void AACD_PlayerController::ContinueAfterShift()
+{
+	if (!ShiftManager || ShiftManager->GetShiftState() != EACD_ShiftState::Finished) return;
+	ShiftManager->ContinueAfterShift();
+}
+
+void AACD_PlayerController::ShowShiftSummary()
+{
+	if (!ShiftManager) return;
+	if (!IsValid(ActiveShiftSummary))
+	{
+		ActiveShiftSummary = CreateWidget<UACD_ShiftSummaryWidget>(this, UACD_ShiftSummaryWidget::StaticClass());
+		if (ActiveShiftSummary) ActiveShiftSummary->AddToViewport(100);
+	}
+	ClearFocusedActor();
+	SetCursorAndInputMode(true);
+}
+
+void AACD_PlayerController::HideShiftSummary()
+{
+	if (IsValid(ActiveShiftSummary)) ActiveShiftSummary->RemoveFromParent();
+	ActiveShiftSummary = nullptr;
+}
+
 void AACD_PlayerController::CloseIncomingReport()
 {
 	if (IsValid(ActiveIncomingReport)) ActiveIncomingReport->CloseReport();
@@ -118,6 +143,7 @@ void AACD_PlayerController::NotifyIncomingReportClosed(AACD_IncomingReport* Repo
 
 void AACD_PlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	HideShiftSummary();
 	CloseIncomingReport();
 	if (InputMappingContext)
 	{
@@ -148,7 +174,7 @@ void AACD_PlayerController::SetupInputComponent()
 void AACD_PlayerController::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	if (CurrentToolType == EACD_ToolType::Workbench && !IsValid(ActiveIncomingReport)) Trace();
+	if (CurrentToolType == EACD_ToolType::Workbench && !IsValid(ActiveIncomingReport) && !IsValid(ActiveShiftSummary)) Trace();
 }
 
 void AACD_PlayerController::InitializeDependencies()
@@ -313,7 +339,7 @@ FText AACD_PlayerController::GetToolName(const AActor* Tool) const
 
 bool AACD_PlayerController::CanUseTools() const { return ShiftManager && ShiftManager->GetShiftState() == EACD_ShiftState::ItemProcessing && IsValid(ShiftManager->GetCurrentItem()); }
 bool AACD_PlayerController::CanSwitchTool() const { return CanUseTools() && !IsValid(ActiveIncomingReport); }
-bool AACD_PlayerController::CanMoveFreely() const { return CurrentToolType == EACD_ToolType::Workbench && !IsValid(ActiveIncomingReport); }
+bool AACD_PlayerController::CanMoveFreely() const { return CurrentToolType == EACD_ToolType::Workbench && !IsValid(ActiveIncomingReport) && !IsValid(ActiveShiftSummary); }
 
 void AACD_PlayerController::Interact()
 {
@@ -380,6 +406,15 @@ void AACD_PlayerController::StopItemInspection() { bIsInspectingItem = false; }
 void AACD_PlayerController::HandleShiftStateChanged(EACD_ShiftState NewState)
 {
 	if (IsValid(ActiveIncomingReport) && !CanUseTools()) CloseIncomingReport();
+	if (NewState == EACD_ShiftState::Finished)
+	{
+		ShowShiftSummary();
+	}
+	else if (IsValid(ActiveShiftSummary))
+	{
+		HideShiftSummary();
+		SetCursorAndInputMode(CurrentToolType == EACD_ToolType::Screen);
+	}
 	ClearFocusedActor();
 	UpdateCurrentToolPrompt();
 	UpdateHUDToolNavigation();
