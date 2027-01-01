@@ -29,6 +29,10 @@ struct FACD_AnomalyDefinition : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anomaly", meta = (MultiLine = true))
 	FText Description;
 
+	// Награда за верное выявление; такая же сумма списывается за пропуск или ложную запись.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
+	int32 MonetaryValue = 100;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anomaly", meta = (Categories = "Property.Visual"))
 	FGameplayTagContainer CompatiblePropertyTags;
 
@@ -52,6 +56,10 @@ struct FACD_PropertyDefinition : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Property", meta = (MultiLine = true))
 	FText Description;
+
+	// Награда за верное выявление; такая же сумма списывается за пропуск или ложную запись.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
+	int32 MonetaryValue = 25;
 
 	// Необязательная авторская иллюстрация. Если не назначена, ПК создаст процедурный значок.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Property")
@@ -77,6 +85,9 @@ struct FACD_AnomalyData : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item", meta = (ClampMin = "0.0"))
 	float BaseMassGrams = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
+	int32 BaseValue = 100;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generation|Anomalies", meta = (Categories = "Anomaly"))
 	FGameplayTagContainer AvailableAnomalyTags;
@@ -130,7 +141,7 @@ struct FACD_InspectorProfile : public FTableRowBase
 	GENERATED_BODY()
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Inspector")
-	FName InspectorID = NAME_None;
+	FName InspectorID;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inspector")
 	FText DisplayName;
@@ -208,4 +219,27 @@ struct FACD_PlayerReportData
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player Report")
 	EACD_ItemDestination Destination = EACD_ItemDestination::Storage;
+};
+
+// Результат смены. До пятой смены заполнена только оценка по отчётам игрока.
+USTRUCT(BlueprintType)
+struct FACD_ShiftSummaryData
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift Summary") int32 ShiftNumber = 1;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift Summary") int32 CycleShiftNumber = 1;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift Summary") bool bCycleFinished = false;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift Summary") int32 StoredItemCount = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift Summary") int64 ReportedWarehouseValue = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift Summary|Final") int64 ActualBaseValue = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift Summary|Final") int64 CorrectFindingsValue = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift Summary|Final") int64 MissedFindingsPenalty = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift Summary|Final") int64 FalseFindingsPenalty = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift Summary|Final") int32 CorrectFindingsCount = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift Summary|Final") int32 MissedFindingsCount = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift Summary|Final") int32 FalseFindingsCount = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift Summary|Final") int64 NetProfit = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift Summary") int64 AccountBalance = 0;
 };

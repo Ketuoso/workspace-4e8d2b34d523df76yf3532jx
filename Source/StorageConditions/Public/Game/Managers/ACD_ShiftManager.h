@@ -37,7 +37,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Storage") bool SubmitCurrentItemToStorage(AACD_StorageRack* Rack, int32 SlotIndex);
 	UFUNCTION(BlueprintCallable, Category = "Shift") bool DestroyCurrentItem();
 	UFUNCTION(BlueprintCallable, Category = "Shift") void FinishShift();
+	// Закрывает экран итогов и сразу запускает следующую смену.
+	UFUNCTION(BlueprintCallable, Category = "Shift") void ContinueAfterShift();
 	UFUNCTION(BlueprintCallable, Category = "Shift") void RestartLevel();
+
+	UFUNCTION(BlueprintPure, Category = "Shift|Summary") FACD_ShiftSummaryData GetLastShiftSummary() const { return LastShiftSummary; }
+	UFUNCTION(BlueprintPure, Category = "Shift|Economy") int64 GetAccountBalance() const { return AccountBalance; }
+	UFUNCTION(BlueprintPure, Category = "Shift") int32 GetShiftsPerCycle() const { return ShiftsPerCycle; }
+	UFUNCTION(BlueprintPure, Category = "Shift") int32 GetCycleShiftNumber() const;
 
 	UPROPERTY(BlueprintAssignable, Category = "Shift") FACD_OnShiftStateChanged OnShiftStateChanged;
 	UPROPERTY(BlueprintAssignable, Category = "Shift") FACD_OnCurrentItemChanged OnCurrentItemChanged;
@@ -61,6 +68,9 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Spawn|Fallback") FVector SpawnPoint = FVector::ZeroVector;
 	UPROPERTY(EditAnywhere, Category = "Spawn|Fallback") FRotator SpawnRotation = FRotator::ZeroRotator;
 	UPROPERTY(EditAnywhere, Category = "Shift", meta = (ClampMin = "1")) int32 MaxItemsPerShift = 3;
+	UPROPERTY(EditAnywhere, Category = "Shift", meta = (ClampMin = "1")) int32 ShiftsPerCycle = 5;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Economy", meta = (AllowPrivateAccess = "true")) int64 AccountBalance = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Shift|Summary", meta = (AllowPrivateAccess = "true")) FACD_ShiftSummaryData LastShiftSummary;
 	UPROPERTY(EditAnywhere, Category = "Document") FString RegistrationPrefix = TEXT("ПК-07");
 	UPROPERTY(EditAnywhere, Category = "Document", meta = (ClampMin = "0")) int32 NextRegistrationNumber = 418;
 	UPROPERTY(EditAnywhere, Category = "Document", meta = (ClampMin = "1")) int32 CurrentShiftNumber = 1;
@@ -78,6 +88,11 @@ private:
 	void AdvanceToNextItem();
 	bool AssignRandomInspectorProfile();
 	void BuildIncomingReportData();
+	TArray<AACD_ItemBase*> GetStoredItems() const;
+	int64 GetPropertyMonetaryValue(FGameplayTag PropertyTag) const;
+	int64 GetAnomalyMonetaryValue(FGameplayTag AnomalyTag) const;
+	FACD_ShiftSummaryData BuildShiftSummary() const;
+	void ClearStorageAfterCycle();
 	UFUNCTION() void HandleArrivalCompleted();
 	UFUNCTION() void HandleDepartureCompleted();
 };

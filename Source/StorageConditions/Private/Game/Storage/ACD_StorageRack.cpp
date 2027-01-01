@@ -86,3 +86,22 @@ FText AACD_StorageRack::GetRackDisplayName() const
 {
 	return RackDisplayName.IsEmpty() ? FText::FromString(GetName()) : RackDisplayName;
 }
+
+TArray<AACD_ItemBase*> AACD_StorageRack::GetStoredItems() const
+{
+	TArray<AACD_ItemBase*> Result;
+	for (const TObjectPtr<AACD_ItemBase>& Item : SlotOccupants)
+	{
+		if (IsValid(Item)) Result.Add(Item.Get());
+	}
+	return Result;
+}
+
+void AACD_StorageRack::ClearStoredItems()
+{
+	for (TObjectPtr<AACD_ItemBase>& Item : SlotOccupants)
+	{
+		if (IsValid(Item)) Item->Destroy();
+		Item = nullptr;
+	}
+}

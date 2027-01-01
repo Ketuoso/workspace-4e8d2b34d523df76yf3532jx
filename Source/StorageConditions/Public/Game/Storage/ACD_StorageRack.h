@@ -37,6 +37,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Storage")
 	FText GetRackDisplayName() const;
 
+	UFUNCTION(BlueprintPure, Category = "Storage")
+	TArray<AACD_ItemBase*> GetStoredItems() const;
+
+	// Используется только после финального перерасчёта пятисменного цикла.
+	UFUNCTION(BlueprintCallable, Category = "Storage")
+	void ClearStoredItems();
+
 protected:
 
 	virtual void BeginPlay() override;

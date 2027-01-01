@@ -15,6 +15,7 @@ class AACD_ItemBase;
 class AACD_StorageRack;
 struct FInputActionValue;
 class AACD_IncomingReport;
+class UACD_ShiftSummaryWidget;
 
 UCLASS()
 class STORAGECONDITIONS_API AACD_PlayerController : public APlayerController
@@ -33,6 +34,7 @@ public:
 	void GetStorageRacks(TArray<TObjectPtr<AACD_StorageRack>>& OutRacks) const;
 	bool SubmitCurrentItemToStorage(AACD_StorageRack* Rack, int32 SlotIndex);
 	bool DestroyCurrentItem();
+	void ContinueAfterShift();
 
 	void NotifyIncomingReportOpened(AACD_IncomingReport* Report);
 	void NotifyIncomingReportClosed(AACD_IncomingReport* Report);
@@ -77,6 +79,8 @@ private:
 	void SelectPreviousTool();
 	void StartItemInspection();
 	void StopItemInspection();
+	void ShowShiftSummary();
+	void HideShiftSummary();
 	UFUNCTION() void HandleShiftStateChanged(EACD_ShiftState NewState);
 
 	UPROPERTY(Transient) TObjectPtr<AActor> FocusedActor = nullptr;
@@ -86,6 +90,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<AACD_ToolManager> ToolManager = nullptr;
 	UPROPERTY(Transient) TObjectPtr<AACD_PlayerCharacter> ControlledCharacter = nullptr;
 	UPROPERTY(Transient) TObjectPtr<AACD_IncomingReport> ActiveIncomingReport = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UACD_ShiftSummaryWidget> ActiveShiftSummary = nullptr;
 	int32 CurrentToolIndex = INDEX_NONE;
 	bool bIsInspectingItem = false;
 };
