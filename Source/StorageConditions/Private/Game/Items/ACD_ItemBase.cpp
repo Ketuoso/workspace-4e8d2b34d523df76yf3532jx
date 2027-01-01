@@ -5,6 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Math/RandomStream.h"
 #include "UObject/ConstructorHelpers.h"
 
 AACD_ItemBase::AACD_ItemBase()
@@ -32,6 +33,12 @@ AACD_ItemBase::AACD_ItemBase()
 	InitializeDefaultVisualPropertyStyles();
 }
 
+void AACD_ItemBase::BeginPlay()
+{
+	Super::BeginPlay();
+	RebuildVisualProperties();
+}
+
 void AACD_ItemBase::SetItemData(const FACD_AnomalyData& NewItemData)
 {
 	ItemData = NewItemData;
@@ -45,7 +52,12 @@ void AACD_ItemBase::SetItemData(const FACD_AnomalyData& NewItemData)
 	ItemMesh->SetRelativeLocation(ItemData.MeshOffset);
 	ItemMesh->SetRelativeRotation(ItemData.MeshRotation);
 	ItemMesh->SetRelativeScale3D(ItemData.MeshScale);
-	RebuildVisualProperties();
+
+	// ShiftManager задаёт данные до FinishSpawningActor. В этот момент компоненты создавать рано.
+	if (HasActorBegunPlay())
+	{
+		RebuildVisualProperties();
+	}
 }
 
 void AACD_ItemBase::SetInspectorProfile(const FACD_InspectorProfile& NewInspectorProfile)
