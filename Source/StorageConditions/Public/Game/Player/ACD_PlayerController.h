@@ -16,6 +16,8 @@ class AACD_StorageRack;
 struct FInputActionValue;
 class AACD_IncomingReport;
 class UACD_ShiftSummaryWidget;
+class UACD_GameMenuWidget;
+enum class EACD_GameMenuMode : uint8;
 
 UCLASS()
 class STORAGECONDITIONS_API AACD_PlayerController : public APlayerController
@@ -38,6 +40,13 @@ public:
 
 	void NotifyIncomingReportOpened(AACD_IncomingReport* Report);
 	void NotifyIncomingReportClosed(AACD_IncomingReport* Report);
+
+	bool StartNewGameFromMenu(FText& OutError);
+	bool LoadGameFromMenu(FText& OutError);
+	bool SaveProgressToSlot(FText& OutMessage);
+	void ClosePauseMenu();
+	void ReturnToMainMenu();
+	void HandleMapLoadFailed(const FText& Error);
 
 protected:
 	virtual void BeginPlay() override;
@@ -81,6 +90,12 @@ private:
 	void StopItemInspection();
 	void ShowShiftSummary();
 	void HideShiftSummary();
+	void ShowGameMenu(EACD_GameMenuMode Mode);
+	void CloseActiveGameMenu();
+	void ShowMainMenuScreen(bool bShowSplash, const FText& Error = FText::GetEmpty());
+	void RestoreGameplayInputMode();
+	bool RestoreProgressFromSlot(FText& OutError);
+	void HandleEscapePressed();
 	UFUNCTION() void HandleShiftStateChanged(EACD_ShiftState NewState);
 
 	UPROPERTY(Transient) TObjectPtr<AActor> FocusedActor = nullptr;
@@ -91,6 +106,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<AACD_PlayerCharacter> ControlledCharacter = nullptr;
 	UPROPERTY(Transient) TObjectPtr<AACD_IncomingReport> ActiveIncomingReport = nullptr;
 	UPROPERTY(Transient) TObjectPtr<UACD_ShiftSummaryWidget> ActiveShiftSummary = nullptr;
+	UPROPERTY(Transient) TObjectPtr<UACD_GameMenuWidget> ActiveGameMenu = nullptr;
 	int32 CurrentToolIndex = INDEX_NONE;
 	bool bIsInspectingItem = false;
+	bool bInMainMenu = false;
 };

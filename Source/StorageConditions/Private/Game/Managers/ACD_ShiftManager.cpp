@@ -5,6 +5,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Game/Items/ACD_ItemBase.h"
 #include "Game/Items/ACD_ItemGenerator.h"
+#include "Game/Persistence/ACD_SaveGame.h"
 #include "Game/Storage/ACD_StorageRack.h"
 #include "Game/Tools/ACD_PneumaticTube.h"
 
@@ -132,6 +133,187 @@ void AACD_ShiftManager::ContinueAfterShift()
 int32 AACD_ShiftManager::GetCycleShiftNumber() const
 {
 	return ((FMath::Max(1, CurrentShiftNumber) - 1) % FMath::Max(1, ShiftsPerCycle)) + 1;
+}
+
+bool AACD_ShiftManager::CaptureSaveData(UACD_SaveGame& OutSave, FText& OutError) const
+{
+	OutError = FText::GetEmpty();
+	if (CurrentShiftState == EACD_ShiftState::None || CurrentShiftState == EACD_ShiftState::ItemTransition)
+	{
+		OutError = NSLOCTEXT("ACD_Save", "TransitionSaveBlocked", "Дождитесь завершения перемещения предмета, затем сохранитесь.");
+		return false;
+	}
+	if (CurrentShiftState == EACD_ShiftState::ItemProcessing && !IsValid(CurrentItem))
+	{
+		OutError = NSLOCTEXT("ACD_Save", "CurrentItemMissing", "Текущий предмет недоступен. Сохранение отменено.");
+		return false;
+	}
+
+	OutSave.SaveVersion = UACD_SaveGame::CurrentSaveVersion;
+	OutSave.ShiftState = static_cast<uint8>(CurrentShiftState);
+	OutSave.CurrentShiftNumber = CurrentShiftNumber;
+	OutSave.CurrentItemIndex = CurrentItemIndex;
+	OutSave.NextRegistrationNumber = NextRegistrationNumber;
+	OutSave.AccountBalance = AccountBalance;
+	OutSave.LastShiftSummary = LastShiftSummary;
+	OutSave.ShiftItems = ShiftItems;
+	OutSave.StoredItems.Reset();
+	OutSave.bHasCurrentItem = IsValid(CurrentItem);
+
+	auto CaptureItem = [](const AACD_ItemBase* Item, FACD_ItemSaveData& OutItem)
+	{
+		OutItem.ItemData = Item->GetItemData();
+		OutItem.InspectorProfile = Item->GetInspectorProfile();
+		OutItem.IncomingReport = Item->GetIncomingReportData();
+		OutItem.PlayerReport = Item->GetPlayerReportData();
+		OutItem.ActorTransform = Item->GetActorTransform();
+	};
+
+	if (IsValid(CurrentItem)) CaptureItem(CurrentItem, OutSave.CurrentItem);
+
+	TArray<AActor*> RackActors;
+	UGameplayStatics::GetAllActorsOfClass(GetWorld(), AACD_StorageRack::StaticClass(), RackActors);
+	for (AActor* Actor : RackActors)
+	{
+		const AACD_StorageRack* Rack = Cast<AACD_StorageRack>(Actor);
+		if (!Rack) continue;
+		for (int32 SlotIndex = 0; SlotIndex < Rack->GetSlotCount(); ++SlotIndex)
+		{
+			const AACD_ItemBase* Item = Rack->GetStoredItemInSlot(SlotIndex);
+			if (!IsValid(Item)) continue;
+			FACD_StoredItemSaveData StoredSave;
+			CaptureItem(Item, StoredSave.Item);
+			StoredSave.RackName = Rack->GetFName();
+			StoredSave.SlotIndex = SlotIndex;
+			OutSave.StoredItems.Add(MoveTemp(StoredSave));
+		}
+	}
+	return true;
+}
+
+bool AACD_ShiftManager::RestoreSaveData(const UACD_SaveGame& SaveData, FText& OutError)
+{
+	OutError = FText::GetEmpty();
+	if (SaveData.SaveVersion != UACD_SaveGame::CurrentSaveVersion)
+	{
+		OutError = NSLOCTEXT("ACD_Save", "UnsupportedVersion", "Версия сохранения не поддерживается.");
+		return false;
+	}
+
+	const EACD_ShiftState RestoredState = static_cast<EACD_ShiftState>(SaveData.ShiftState);
+	if (RestoredState != EACD_ShiftState::NotStarted
+		&& RestoredState != EACD_ShiftState::ItemProcessing
+		&& RestoredState != EACD_ShiftState::ReadyToFinish
+		&& RestoredState != EACD_ShiftState::Finished)
+	{
+		OutError = NSLOCTEXT("ACD_Save", "InvalidShiftState", "Сохранение содержит недопустимое состояние смены.");
+		return false;
+	}
+	if ((RestoredState == EACD_ShiftState::ItemProcessing) != SaveData.bHasCurrentItem)
+	{
+		OutError = NSLOCTEXT("ACD_Save", "CurrentItemMismatch", "Данные текущего предмета в сохранении повреждены.");
+		return false;
+	}
+	if (SaveData.CurrentItemIndex < 0 || SaveData.CurrentShiftNumber < 1)
+	{
+		OutError = NSLOCTEXT("ACD_Save", "InvalidShiftNumbers", "Номера смены или предмета в сохранении повреждены.");
+		return false;
+	}
+	if (RestoredState == EACD_ShiftState::ItemProcessing && !SaveData.ShiftItems.IsValidIndex(SaveData.CurrentItemIndex))
+	{
+		OutError = NSLOCTEXT("ACD_Save", "ShiftItemsMismatch", "Список предметов смены в сохранении повреждён.");
+		return false;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World || !ItemClass)
+	{
+		OutError = NSLOCTEXT("ACD_Save", "NoWorldOrItemClass", "Не удалось подготовить мир для загрузки сохранения.");
+		return false;
+	}
+
+	// Проверяем все ссылки до удаления текущего состояния, чтобы ошибка не уничтожила игровой прогресс.
+	TMap<FName, AACD_StorageRack*> RacksByName;
+	TArray<AActor*> RackActors;
+	UGameplayStatics::GetAllActorsOfClass(World, AACD_StorageRack::StaticClass(), RackActors);
+	for (AActor* Actor : RackActors)
+	{
+		if (AACD_StorageRack* Rack = Cast<AACD_StorageRack>(Actor)) RacksByName.Add(Rack->GetFName(), Rack);
+	}
+
+	TMap<FName, TSet<int32>> OccupiedSlots;
+	for (const FACD_StoredItemSaveData& StoredSave : SaveData.StoredItems)
+	{
+		AACD_StorageRack* Rack = RacksByName.FindRef(StoredSave.RackName);
+		if (!Rack || StoredSave.SlotIndex < 0 || StoredSave.SlotIndex >= Rack->GetSlotCount())
+		{
+			OutError = NSLOCTEXT("ACD_Save", "RackMismatch", "Стеллаж или слот из сохранения отсутствует на карте.");
+			return false;
+		}
+		bool bAlreadyOccupied = false;
+		OccupiedSlots.FindOrAdd(StoredSave.RackName).Add(StoredSave.SlotIndex, &bAlreadyOccupied);
+		if (bAlreadyOccupied)
+		{
+			OutError = NSLOCTEXT("ACD_Save", "DuplicateSlot", "В сохранении два предмета назначены в один слот.");
+			return false;
+		}
+	}
+
+	if (IsValid(CurrentItem)) CurrentItem->Destroy();
+	CurrentItem = nullptr;
+	ClearStorageAfterCycle();
+	OnCurrentItemChanged.Broadcast(nullptr);
+
+	CurrentShiftNumber = SaveData.CurrentShiftNumber;
+	CurrentItemIndex = SaveData.CurrentItemIndex;
+	NextRegistrationNumber = SaveData.NextRegistrationNumber;
+	AccountBalance = SaveData.AccountBalance;
+	LastShiftSummary = SaveData.LastShiftSummary;
+	ShiftItems = SaveData.ShiftItems;
+	bPreserveCurrentItem = false;
+
+	for (const FACD_StoredItemSaveData& StoredSave : SaveData.StoredItems)
+	{
+		AACD_StorageRack* Rack = RacksByName.FindRef(StoredSave.RackName);
+		AACD_ItemBase* Item = SpawnSavedItem(StoredSave.Item, Rack->GetSlotTransform(StoredSave.SlotIndex));
+		if (!Item || !Rack->PlaceItem(Item, StoredSave.SlotIndex))
+		{
+			if (IsValid(Item)) Item->Destroy();
+			OutError = NSLOCTEXT("ACD_Save", "StoredItemSpawnFailed", "Не удалось восстановить предмет на складе.");
+			return false;
+		}
+	}
+
+	if (SaveData.bHasCurrentItem)
+	{
+		CurrentItem = SpawnSavedItem(SaveData.CurrentItem, SaveData.CurrentItem.ActorTransform);
+		if (!CurrentItem)
+		{
+			OutError = NSLOCTEXT("ACD_Save", "CurrentItemSpawnFailed", "Не удалось восстановить текущий предмет.");
+			return false;
+		}
+		if (DeliveryTube) DeliveryTube->SetDoorOpen(true);
+	}
+
+	CurrentShiftState = EACD_ShiftState::None;
+	SetShiftState(RestoredState);
+	OnCurrentItemChanged.Broadcast(CurrentItem);
+	return true;
+}
+
+AACD_ItemBase* AACD_ShiftManager::SpawnSavedItem(const FACD_ItemSaveData& ItemSave, const FTransform& SpawnTransform)
+{
+	UWorld* World = GetWorld();
+	if (!World || !ItemClass) return nullptr;
+	AACD_ItemBase* Item = World->SpawnActorDeferred<AACD_ItemBase>(ItemClass, SpawnTransform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Item) return nullptr;
+	Item->SetItemData(ItemSave.ItemData);
+	Item->SetInspectorProfile(ItemSave.InspectorProfile);
+	Item->SetIncomingReportData(ItemSave.IncomingReport);
+	Item->SetPlayerReportData(ItemSave.PlayerReport);
+	UGameplayStatics::FinishSpawningActor(Item, SpawnTransform);
+	Item->SetActorHiddenInGame(false);
+	return Item;
 }
 
 void AACD_ShiftManager::RestartLevel()
