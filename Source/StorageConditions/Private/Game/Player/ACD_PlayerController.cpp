@@ -5,11 +5,13 @@
 #include "EnhancedInputComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Game/Core/ACD_LevelGameMode.h"
+#include "Game/Core/ACD_GameFlowSubsystem.h"
 #include "Game/Core/Interface/ACD_Interactable.h"
 #include "Game/Interaction/ACD_IncomingReport.h"
 #include "Game/Items/ACD_ItemBase.h"
 #include "Game/Managers/ACD_ShiftManager.h"
 #include "Game/Managers/ACD_ToolManager.h"
+#include "Game/Persistence/ACD_SaveGame.h"
 #include "Game/Player/ACD_PlayerCharacter.h"
 #include "Game/Storage/ACD_StorageRack.h"
 #include "Game/Tools/ACD_ToolBase.h"
@@ -18,8 +20,13 @@
 #include "Game/UI/ACD_PlayerHUD.h"
 #include "Game/UI/ACD_ScreenWidget.h"
 #include "Game/UI/ACD_ShiftSummaryWidget.h"
+#include "Game/UI/ACD_GameMenuWidget.h"
 
-AACD_PlayerController::AACD_PlayerController() { PrimaryActorTick.bCanEverTick = true; }
+AACD_PlayerController::AACD_PlayerController()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bTickEvenWhenPaused = true;
+}
 
 void AACD_PlayerController::BeginPlay()
 {
@@ -38,6 +45,34 @@ void AACD_PlayerController::BeginPlay()
 	InitializeDependencies();
 	RequestToolChange(Workbench);
 	UpdateHUDToolNavigation();
+
+	UACD_GameFlowSubsystem* Flow = GetGameInstance() ? GetGameInstance()->GetSubsystem<UACD_GameFlowSubsystem>() : nullptr;
+	const EACD_GameStartRequest StartRequest = Flow ? Flow->ConsumeStartRequest() : EACD_GameStartRequest::Splash;
+	switch (StartRequest)
+	{
+	case EACD_GameStartRequest::NewGame:
+		bInMainMenu = false;
+		ControlledCharacter->SetActorHiddenInGame(false);
+		SetPause(false);
+		RestoreGameplayInputMode();
+		break;
+	case EACD_GameStartRequest::LoadGame:
+	{
+		bInMainMenu = false;
+		SetPause(false);
+		FText Error;
+		if (!RestoreProgressFromSlot(Error)) ShowMainMenuScreen(false, Error);
+		break;
+	}
+	case EACD_GameStartRequest::Splash:
+		ShowMainMenuScreen(true);
+		break;
+	case EACD_GameStartRequest::MainMenu:
+	case EACD_GameStartRequest::None:
+	default:
+		ShowMainMenuScreen(false);
+		break;
+	}
 }
 
 void AACD_PlayerController::ExitCurrentTool()
@@ -141,8 +176,187 @@ void AACD_PlayerController::NotifyIncomingReportClosed(AACD_IncomingReport* Repo
 	UpdateHUDToolNavigation();
 }
 
+bool AACD_PlayerController::StartNewGameFromMenu(FText& OutError)
+{
+	OutError = FText::GetEmpty();
+	UACD_GameFlowSubsystem* Flow = GetGameInstance() ? GetGameInstance()->GetSubsystem<UACD_GameFlowSubsystem>() : nullptr;
+	if (!Flow)
+	{
+		OutError = NSLOCTEXT("ACD_Menu", "NoGameFlow", "Система переходов игры недоступна.");
+		return false;
+	}
+	ShowGameMenu(EACD_GameMenuMode::Loading);
+	if (Flow->BeginNewGame(this)) return true;
+	OutError = NSLOCTEXT("ACD_Menu", "LoadStartFailed", "Не удалось начать загрузку карты.");
+	ShowMainMenuScreen(false, OutError);
+	return false;
+}
+
+bool AACD_PlayerController::LoadGameFromMenu(FText& OutError)
+{
+	OutError = FText::GetEmpty();
+	UACD_GameFlowSubsystem* Flow = GetGameInstance() ? GetGameInstance()->GetSubsystem<UACD_GameFlowSubsystem>() : nullptr;
+	if (!Flow)
+	{
+		OutError = NSLOCTEXT("ACD_Menu", "NoGameFlow", "Система переходов игры недоступна.");
+		return false;
+	}
+	ShowGameMenu(EACD_GameMenuMode::Loading);
+	if (Flow->BeginLoadGame(this, OutError)) return true;
+	ShowMainMenuScreen(false, OutError);
+	return false;
+}
+
+bool AACD_PlayerController::SaveProgressToSlot(FText& OutMessage)
+{
+	OutMessage = FText::GetEmpty();
+	if (bInMainMenu || !ShiftManager || !GetWorld())
+	{
+		OutMessage = NSLOCTEXT("ACD_Save", "SaveUnavailable", "Сохранение сейчас недоступно.");
+		return false;
+	}
+
+	UACD_SaveGame* Save = Cast<UACD_SaveGame>(UGameplayStatics::CreateSaveGameObject(UACD_SaveGame::StaticClass()));
+	if (!Save)
+	{
+		OutMessage = NSLOCTEXT("ACD_Save", "CreateSaveFailed", "Не удалось создать объект сохранения.");
+		return false;
+	}
+	if (!ShiftManager->CaptureSaveData(*Save, OutMessage)) return false;
+
+	Save->SavedAtUtc = FDateTime::UtcNow();
+	Save->LevelName = UGameplayStatics::GetCurrentLevelName(GetWorld(), true);
+	Save->PlayerTransform = ControlledCharacter ? ControlledCharacter->GetActorTransform() : FTransform::Identity;
+	Save->ViewRotation = GetControlRotation();
+	Save->CurrentToolIndex = CurrentToolIndex == INDEX_NONE ? 0 : CurrentToolIndex;
+
+	if (!UGameplayStatics::SaveGameToSlot(Save, UACD_SaveGame::ProgressSlotName, UACD_SaveGame::ProgressUserIndex))
+	{
+		OutMessage = NSLOCTEXT("ACD_Save", "WriteSaveFailed", "Не удалось записать файл сохранения.");
+		return false;
+	}
+	OutMessage = NSLOCTEXT("ACD_Save", "SaveSucceeded", "Игра сохранена.");
+	return true;
+}
+
+void AACD_PlayerController::ClosePauseMenu()
+{
+	if (!IsValid(ActiveGameMenu) || ActiveGameMenu->GetMenuMode() != EACD_GameMenuMode::Pause) return;
+	CloseActiveGameMenu();
+	SetPause(false);
+	RestoreGameplayInputMode();
+}
+
+void AACD_PlayerController::ReturnToMainMenu()
+{
+	if (UACD_GameFlowSubsystem* Flow = GetGameInstance() ? GetGameInstance()->GetSubsystem<UACD_GameFlowSubsystem>() : nullptr)
+	{
+		Flow->ReturnToMainMenu(this);
+	}
+}
+
+void AACD_PlayerController::HandleMapLoadFailed(const FText& Error)
+{
+	ShowMainMenuScreen(false, Error);
+}
+
+void AACD_PlayerController::ShowGameMenu(EACD_GameMenuMode Mode)
+{
+	CloseActiveGameMenu();
+	ActiveGameMenu = CreateWidget<UACD_GameMenuWidget>(this, UACD_GameMenuWidget::StaticClass());
+	if (!ActiveGameMenu) return;
+	ActiveGameMenu->InitialMode = Mode;
+	ActiveGameMenu->AddToViewport(1000);
+	SetShowMouseCursor(true);
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(ActiveGameMenu->TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+}
+
+void AACD_PlayerController::CloseActiveGameMenu()
+{
+	if (IsValid(ActiveGameMenu)) ActiveGameMenu->RemoveFromParent();
+	ActiveGameMenu = nullptr;
+}
+
+void AACD_PlayerController::ShowMainMenuScreen(bool bShowSplash, const FText& Error)
+{
+	bInMainMenu = true;
+	bIsInspectingItem = false;
+	HideShiftSummary();
+	if (IsValid(ActiveIncomingReport)) ActiveIncomingReport->CloseReport();
+	ActiveIncomingReport = nullptr;
+	ClearFocusedActor();
+	if (ControlledCharacter) ControlledCharacter->SetActorHiddenInGame(true);
+	SetPause(true);
+	ShowGameMenu(bShowSplash ? EACD_GameMenuMode::Splash : EACD_GameMenuMode::MainMenu);
+	if (IsValid(ActiveGameMenu) && !Error.IsEmpty()) ActiveGameMenu->SetStatusMessage(Error);
+}
+
+void AACD_PlayerController::RestoreGameplayInputMode()
+{
+	if (bInMainMenu || IsValid(ActiveGameMenu)) return;
+	const bool bNeedsCursor = IsValid(ActiveIncomingReport)
+		|| IsValid(ActiveShiftSummary)
+		|| CurrentToolType == EACD_ToolType::Screen;
+	SetCursorAndInputMode(bNeedsCursor);
+}
+
+bool AACD_PlayerController::RestoreProgressFromSlot(FText& OutError)
+{
+	OutError = FText::GetEmpty();
+	if (!ShiftManager || !GetWorld())
+	{
+		OutError = NSLOCTEXT("ACD_Save", "LoadUnavailable", "Менеджер смены недоступен для загрузки.");
+		return false;
+	}
+	UACD_SaveGame* Save = Cast<UACD_SaveGame>(UGameplayStatics::LoadGameFromSlot(
+		UACD_SaveGame::ProgressSlotName, UACD_SaveGame::ProgressUserIndex));
+	if (!Save)
+	{
+		OutError = NSLOCTEXT("ACD_Save", "ReadSaveFailed", "Не удалось прочитать файл сохранения.");
+		return false;
+	}
+	const FString CurrentLevelName = UGameplayStatics::GetCurrentLevelName(GetWorld(), true);
+	if (Save->LevelName != CurrentLevelName)
+	{
+		OutError = NSLOCTEXT("ACD_Save", "WrongMap", "Сохранение относится к другой игровой карте.");
+		return false;
+	}
+	if (!ShiftManager->RestoreSaveData(*Save, OutError)) return false;
+
+	if (ControlledCharacter)
+	{
+		ControlledCharacter->SetActorHiddenInGame(false);
+		ControlledCharacter->SetActorTransform(Save->PlayerTransform, false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	SetControlRotation(Save->ViewRotation);
+	if (ShiftManager->GetShiftState() == EACD_ShiftState::ItemProcessing && ToolManager)
+	{
+		if (AActor* SavedTool = ToolManager->GetToolByIndex(Save->CurrentToolIndex)) RequestToolChange(SavedTool);
+	}
+	RestoreGameplayInputMode();
+	return true;
+}
+
+void AACD_PlayerController::HandleEscapePressed()
+{
+	if (IsValid(ActiveGameMenu))
+	{
+		if (ActiveGameMenu->GetMenuMode() == EACD_GameMenuMode::Pause) ClosePauseMenu();
+		return;
+	}
+	if (bInMainMenu) return;
+	bIsInspectingItem = false;
+	ClearFocusedActor();
+	ShowGameMenu(EACD_GameMenuMode::Pause);
+	SetPause(true);
+}
+
 void AACD_PlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	CloseActiveGameMenu();
 	HideShiftSummary();
 	CloseIncomingReport();
 	if (InputMappingContext)
@@ -157,6 +371,10 @@ void AACD_PlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AACD_PlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
+	if (InputComponent)
+	{
+		InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AACD_PlayerController::HandleEscapePressed).bConsumeInput = false;
+	}
 	UEnhancedInputComponent* EnhancedComponent = CastChecked<UEnhancedInputComponent>(InputComponent);
 	if (MoveAction) EnhancedComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AACD_PlayerController::HandleMove);
 	if (InteractAction) EnhancedComponent->BindAction(InteractAction, ETriggerEvent::Completed, this, &AACD_PlayerController::Interact);
@@ -174,6 +392,7 @@ void AACD_PlayerController::SetupInputComponent()
 void AACD_PlayerController::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	if (bInMainMenu || IsValid(ActiveGameMenu)) return;
 	if (CurrentToolType == EACD_ToolType::Workbench && !IsValid(ActiveIncomingReport) && !IsValid(ActiveShiftSummary)) Trace();
 }
 
@@ -293,6 +512,7 @@ void AACD_PlayerController::ReturnItemToCapsule()
 
 void AACD_PlayerController::SetCursorAndInputMode(bool bShowCursor)
 {
+	if (IsValid(ActiveGameMenu)) return;
 	SetShowMouseCursor(bShowCursor);
 	if (bShowCursor)
 	{
@@ -337,12 +557,13 @@ FText AACD_PlayerController::GetToolName(const AActor* Tool) const
 	return ToolBase ? ToolBase->GetToolDisplayName() : FText::GetEmpty();
 }
 
-bool AACD_PlayerController::CanUseTools() const { return ShiftManager && ShiftManager->GetShiftState() == EACD_ShiftState::ItemProcessing && IsValid(ShiftManager->GetCurrentItem()); }
+bool AACD_PlayerController::CanUseTools() const { return !bInMainMenu && !IsValid(ActiveGameMenu) && ShiftManager && ShiftManager->GetShiftState() == EACD_ShiftState::ItemProcessing && IsValid(ShiftManager->GetCurrentItem()); }
 bool AACD_PlayerController::CanSwitchTool() const { return CanUseTools() && !IsValid(ActiveIncomingReport); }
-bool AACD_PlayerController::CanMoveFreely() const { return CurrentToolType == EACD_ToolType::Workbench && !IsValid(ActiveIncomingReport) && !IsValid(ActiveShiftSummary); }
+bool AACD_PlayerController::CanMoveFreely() const { return !bInMainMenu && !IsValid(ActiveGameMenu) && CurrentToolType == EACD_ToolType::Workbench && !IsValid(ActiveIncomingReport) && !IsValid(ActiveShiftSummary); }
 
 void AACD_PlayerController::Interact()
 {
+	if (bInMainMenu || IsValid(ActiveGameMenu)) return;
 	if (IsValid(ActiveIncomingReport)) { CloseIncomingReport(); return; }
 	if (CurrentToolType != EACD_ToolType::None && CurrentToolType != EACD_ToolType::Workbench) { ExitCurrentTool(); return; }
 	if (IsValid(FocusedActor))
@@ -363,7 +584,7 @@ void AACD_PlayerController::HandleMove(const FInputActionValue& InputActionValue
 
 void AACD_PlayerController::HandleMouseMove(const FInputActionValue& InputActionValue)
 {
-	if (IsValid(ActiveIncomingReport)) return;
+	if (bInMainMenu || IsValid(ActiveGameMenu) || IsValid(ActiveIncomingReport)) return;
 	const FVector2D ActionValue = InputActionValue.Get<FVector2D>();
 	if (bIsInspectingItem)
 	{
@@ -405,6 +626,7 @@ void AACD_PlayerController::StopItemInspection() { bIsInspectingItem = false; }
 
 void AACD_PlayerController::HandleShiftStateChanged(EACD_ShiftState NewState)
 {
+	if (bInMainMenu) return;
 	if (IsValid(ActiveIncomingReport) && !CanUseTools()) CloseIncomingReport();
 	if (NewState == EACD_ShiftState::Finished)
 	{
