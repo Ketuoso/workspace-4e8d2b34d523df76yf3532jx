@@ -97,6 +97,11 @@ TArray<AACD_ItemBase*> AACD_StorageRack::GetStoredItems() const
 	return Result;
 }
 
+AACD_ItemBase* AACD_StorageRack::GetStoredItemInSlot(int32 SlotIndex) const
+{
+	return SlotOccupants.IsValidIndex(SlotIndex) ? SlotOccupants[SlotIndex].Get() : nullptr;
+}
+
 void AACD_StorageRack::ClearStoredItems()
 {
 	for (TObjectPtr<AACD_ItemBase>& Item : SlotOccupants)

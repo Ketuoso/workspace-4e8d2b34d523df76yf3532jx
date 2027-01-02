@@ -9,6 +9,8 @@
 class AACD_ItemBase;
 class AACD_PneumaticTube;
 class AACD_StorageRack;
+class UACD_SaveGame;
+struct FACD_ItemSaveData;
 
 UENUM(BlueprintType)
 enum class EACD_ShiftState : uint8
@@ -45,6 +47,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Shift|Economy") int64 GetAccountBalance() const { return AccountBalance; }
 	UFUNCTION(BlueprintPure, Category = "Shift") int32 GetShiftsPerCycle() const { return ShiftsPerCycle; }
 	UFUNCTION(BlueprintPure, Category = "Shift") int32 GetCycleShiftNumber() const;
+
+	bool CaptureSaveData(UACD_SaveGame& OutSave, FText& OutError) const;
+	bool RestoreSaveData(const UACD_SaveGame& SaveData, FText& OutError);
 
 	UPROPERTY(BlueprintAssignable, Category = "Shift") FACD_OnShiftStateChanged OnShiftStateChanged;
 	UPROPERTY(BlueprintAssignable, Category = "Shift") FACD_OnCurrentItemChanged OnCurrentItemChanged;
@@ -93,6 +98,7 @@ private:
 	int64 GetAnomalyMonetaryValue(FGameplayTag AnomalyTag) const;
 	FACD_ShiftSummaryData BuildShiftSummary() const;
 	void ClearStorageAfterCycle();
+	AACD_ItemBase* SpawnSavedItem(const FACD_ItemSaveData& ItemSave, const FTransform& SpawnTransform);
 	UFUNCTION() void HandleArrivalCompleted();
 	UFUNCTION() void HandleDepartureCompleted();
 };

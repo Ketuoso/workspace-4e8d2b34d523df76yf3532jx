@@ -40,6 +40,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Storage")
 	TArray<AACD_ItemBase*> GetStoredItems() const;
 
+	AACD_ItemBase* GetStoredItemInSlot(int32 SlotIndex) const;
+
 	// Используется только после финального перерасчёта пятисменного цикла.
 	UFUNCTION(BlueprintCallable, Category = "Storage")
 	void ClearStoredItems();
